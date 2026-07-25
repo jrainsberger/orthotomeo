@@ -2615,6 +2615,40 @@ inventory test asserting that `httpapi.registerAPIRoutes`, the `/docs`
 endpoint table, and the README all name the same endpoint set. That removes
 the drift risk without adding a spec at all.
 
+### T45 - cache headers on the remaining static-in-practice routes  `V2`
+Confirmed against the live service 2026-07-25: only `/static/` sets
+`Cache-Control` (via `cacheStatic`). `/books`, `/favicon.ico` and
+`/robots.txt` send none, so a browser revalidates or refetches each one every
+time.
+
+`/books` is the one worth doing. It is fetched on **every page load** for the
+book-field autocomplete, and its content is immutable for a given build - it
+comes from the checked-in 66-book registry, not from the corpus DB. Right now
+each page view spends a round trip on data that has not changed since the
+binary was compiled. `/favicon.ico` and `/robots.txt` are the same shape,
+smaller.
+
+**Design note, so this is not just "add a header":** these routes have no
+version in their URL, which is precisely the problem that bit the CSS on
+2026-07-25 (a one-hour `max-age` on a non-hashed filename meant a stylesheet
+change appeared to have no effect, and would have stranded every returning
+visitor after the redesign). Two ways to avoid repeating it:
+
+- Have the UI fetch `/books?v=<version>` the way the asset URLs now do, and
+  then a long `max-age` is safe because a release changes the URL.
+- Or serve an `ETag`/`Last-Modified` derived from the build version and let
+  the browser revalidate - cheaper than a refetch, still correct on release,
+  and works for `/favicon.ico` and `/robots.txt` too, which no page controls
+  the URL of.
+
+The second is probably right for favicon/robots (nothing can version those
+URLs) and either works for `/books`. What must NOT happen is a bare long
+`max-age` on an unversioned URL.
+
+Note these are all `classFree` in the cloud rate limiter and must stay that
+way - they do no engine work, and caching them further reduces the traffic
+that wakes the container.
+
 ---
 
 ## Dependency summary

@@ -203,8 +203,14 @@ section, .hero, .masthead{padding:72px 80px;border-bottom:1px solid var(--rule)}
 .copy-wrap > .copy-btn:has(+ .panel-ink):hover{background:rgba(244,238,225,.18);color:#f4eee1}
 
 /* The config snippet is a real <pre> so that what is copied is what is shown -
-   <br> does not survive textContent, so the old markup copied one long line. */
-pre.panel-ink{margin:0;white-space:pre;overflow-x:auto}
+   <br> does not survive textContent, so the old markup copied one long line.
+   The <pre> is INSIDE the panel rather than being the panel, because the
+   scroll has to live on an element with no ::after: any non-visible overflow
+   on one axis computes the other to auto, and .panel-ink::after (the grain
+   shadow) deliberately sits 10px below the panel, so a scrolling .panel-ink
+   grows a vertical scrollbar to reach its own shadow. Same trap as the ink
+   panels on the worked example - it is easy to walk back into. */
+.panel-ink > pre{margin:0;white-space:pre;overflow-x:auto}
 
 /* Leave room for the button so it never lands on the first line of text. */
 .prompt-card{padding-right:104px}

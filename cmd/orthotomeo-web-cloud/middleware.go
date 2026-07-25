@@ -169,6 +169,13 @@ var engineRoutes = map[string]bool{
 	"/attest":      true,
 	"/interlinear": true,
 	"/define":      true,
+	// /count does real engine work, so it draws on the budget like any other
+	// query. Do not confuse this with the RESULT cap, which count is exempt
+	// from: that bounds how large one answer may be, this bounds how often
+	// anyone may ask. Exempting it from both would leave an unmetered path
+	// straight to the engine - and the UI calls it on every define view and
+	// every over-cap refusal, so it is not a rarely-touched corner.
+	"/count": true,
 }
 
 // classify decides which budget r draws on. /mcp is judged by its JSON-RPC

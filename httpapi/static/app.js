@@ -281,6 +281,13 @@ function renderSummary(mode, n, body) {
   if (flagged > 0) {
     bar.appendChild(el("div", { class: "cof cof-flagged", text: `${flagged} flagged` }));
   }
+  // Say the sort order rather than leaving a reader to infer it from the
+  // first few rows (T47 - a user asked, and at the time the honest answer
+  // was that there wasn't one). Concordance only: it is the mode that spans
+  // books, so it is the only one where the ordering is a real question.
+  if (n > 1 && mode === "concord") {
+    bar.appendChild(el("div", { class: "result-order", text: "canonical order" }));
+  }
   resultsEl.appendChild(bar);
 
   // Stated once so the two values are readable without hovering: what High

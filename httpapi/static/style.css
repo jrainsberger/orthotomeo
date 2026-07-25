@@ -432,6 +432,9 @@ a.btn-concord:hover { color: var(--paper); text-decoration: none; opacity: 0.92;
 }
 .cof-empty { color: var(--muted); background: var(--panel); border: 1px solid var(--rule); }
 .cof-flagged { color: var(--med-fg); background: var(--med-bg); }
+/* States the concordance sort order (T47). Quieter than the .cof badges -
+   it is an answer to a question, not a claim the engine is making. */
+.result-order { font-size: 0.72rem; color: var(--faint); white-space: nowrap; }
 
 /* ---- over-cap: the refusal, shown as the engine keeping its promise ---- */
 .overcap {

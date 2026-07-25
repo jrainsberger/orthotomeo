@@ -336,6 +336,72 @@ func TestConcordLemmaAlignmentKeyedCorpusSurfacesDivergence(t *testing.T) {
 	}
 }
 
+// TestConcordLemmaReturnsCanonicalOrder is the T47 regression test.
+//
+// The bug: the ORDER BY carried chapter, verse and word_no but no book term
+// at all, so a multi-book result collated every book's 1:1 together, then
+// every book's 1:2, and so on. Against the live service a 332-hit query
+// opened Act.1.1, Jhn.1.1, 1Jn.1.1, Rev.1.2, Luk.1.2 - no order a reader
+// could name.
+//
+// The fixture is built so the wrong sort and the right sort disagree on
+// every position. Rows are inserted out of canonical order (so a rowid
+// tiebreak cannot accidentally produce the right answer), and MAT appears
+// twice at different chapters with two words in one verse, which pins all
+// four terms of the sort tuple. MAT.1.2 rather than MAT.1.1 only because
+// setup already occupies MAT.1.1:
+//
+//	inserted:      REV.1.1#1, ACT.2.1#1, MAT.3.1#1, MAT.1.2#1, MAT.1.2#2, JHN.1.1#1
+//	pre-T47 order: REV.1.1, MAT.1.2#1, JHN.1.1, MAT.1.2#2, ACT.2.1, MAT.3.1
+//	want:          MAT.1.2#1, MAT.1.2#2, MAT.3.1, JHN.1.1, ACT.2.1, REV.1.1
+func TestConcordLemmaReturnsCanonicalOrder(t *testing.T) {
+	db := setup(t)
+
+	// A lemma used by no other fixture row, so this test owns its result set.
+	const lemma = "λόγος"
+	rev1v1 := insertVerse(t, db, "canonical", bookID(t, db, "REV"), 1, 1)
+	insertWord(t, db, rev1v1, "TAGNT", 1, "λόγον", lemma, "G3056", "N-ASM")
+	act2v1 := insertVerse(t, db, "canonical", bookID(t, db, "ACT"), 2, 1)
+	insertWord(t, db, act2v1, "TAGNT", 1, "λόγον", lemma, "G3056", "N-ASM")
+	mat3v1 := insertVerse(t, db, "canonical", bookID(t, db, "MAT"), 3, 1)
+	insertWord(t, db, mat3v1, "TAGNT", 1, "λόγος", lemma, "G3056", "N-NSM")
+	matNew1v1 := insertVerse(t, db, "canonical", bookID(t, db, "MAT"), 1, 2)
+	insertWord(t, db, matNew1v1, "TAGNT", 1, "λόγος", lemma, "G3056", "N-NSM")
+	insertWord(t, db, matNew1v1, "TAGNT", 2, "λόγῳ", lemma, "G3056", "N-DSM")
+	jhn1v1 := insertVerse(t, db, "canonical", bookID(t, db, "JHN"), 1, 1)
+	insertWord(t, db, jhn1v1, "TAGNT", 1, "λόγος", lemma, "G3056", "N-NSM")
+
+	cs, err := concord.ConcordLemma(db, lemma, "TAGNT", "")
+	if err != nil {
+		t.Fatalf("concord: %v", err)
+	}
+
+	type pos struct {
+		book           string
+		chapter, verse int
+		surface        string
+	}
+	want := []pos{
+		{"MAT", 1, 2, "λόγος"},
+		{"MAT", 1, 2, "λόγῳ"},
+		{"MAT", 3, 1, "λόγος"},
+		{"JHN", 1, 1, "λόγος"},
+		{"ACT", 2, 1, "λόγον"},
+		{"REV", 1, 1, "λόγον"},
+	}
+	if len(cs) != len(want) {
+		t.Fatalf("citations = %d, want %d", len(cs), len(want))
+	}
+	for i, w := range want {
+		got := cs[i]
+		if got.Ref.Book != w.book || got.Ref.Chapter != w.chapter || got.Ref.Verse != w.verse || got.Text != w.surface {
+			t.Errorf("position %d = %s.%d.%d %q, want %s.%d.%d %q",
+				i, got.Ref.Book, got.Ref.Chapter, got.Ref.Verse, got.Text,
+				w.book, w.chapter, w.verse, w.surface)
+		}
+	}
+}
+
 func TestConcordLemmaRejectsNonWordCorpus(t *testing.T) {
 	db := setup(t)
 	if _, err := concord.ConcordLemma(db, "G0859", "KJV", ""); err == nil {

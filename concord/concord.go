@@ -430,14 +430,24 @@ func wordsMatching(db *sql.DB, col, value string, sourceID int64) ([]wordRow, er
 		return nil, err
 	}
 	clause, args := matchClause(expr, variants)
+	// Sort is canonical book order, then chapter, verse, word number (T47).
+	// The books join is load-bearing: ordering by v.book_id instead would
+	// assume row-insertion order equals canonical order, which happens to
+	// hold today but is nowhere stated in the schema. books.sort_order is
+	// the column that actually means "canonical position", so use it.
+	// Before T47 the book term was missing entirely and a multi-book result
+	// collated every book's 1:1 together, then every book's 1:2 - no
+	// discernible order to a reader.
 	query := fmt.Sprintf(`
 		SELECT w.id, w.verse_id, v.book_id, v.chapter, v.verse, w.word_no,
 		       COALESCE(w.surface,''), COALESCE(w.lemma,''), COALESCE(w.dstrong,''),
 		       COALESCE(w.morph_code,''), w.attestation, w.editions, w.source_locator,
 		       COALESCE(w.translit,'')
-		FROM words w JOIN verses v ON v.id = w.verse_id
+		FROM words w
+		JOIN verses v ON v.id = w.verse_id
+		JOIN books b ON b.id = v.book_id
 		WHERE (%s) AND w.source_id = ?
-		ORDER BY v.chapter, v.verse, w.word_no`, clause)
+		ORDER BY b.sort_order, v.chapter, v.verse, w.word_no`, clause)
 	rows, err := db.Query(query, append(args, sourceID)...)
 	if err != nil {
 		return nil, fmt.Errorf("wordsMatching: %w", err)

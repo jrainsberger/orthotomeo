@@ -435,6 +435,41 @@ func TestLandingSocialCardResolves(t *testing.T) {
 	}
 }
 
+// TestAssetURLsAreVersioned guards the cache-buster. The embedded assets are
+// served with a one-hour max-age and filenames that are not content-hashed,
+// so without a version in the URL a returning visitor keeps the previous
+// release's CSS and JS for up to an hour after a deploy - which after a
+// redesign means a broken-looking page they cannot diagnose or fix. This was
+// hit for real: a stylesheet change appeared to have no effect because the
+// browser never re-fetched it.
+func TestAssetURLsAreVersioned(t *testing.T) {
+	ts := newTestServer(t)
+	for _, path := range []string{"/", "/app/", "/docs"} {
+		res, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		body, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		page := string(body)
+		if strings.Contains(page, versionPlaceholderForTest) {
+			t.Errorf("GET %s still contains an unsubstituted version placeholder", path)
+		}
+		// Every local asset reference must carry a version query string.
+		for _, m := range regexp.MustCompile(`(?:href|src)="(/static/[^"]+)"`).FindAllStringSubmatch(page, -1) {
+			ref := m[1]
+			if strings.HasSuffix(ref, ".css") || strings.HasSuffix(ref, ".js") {
+				t.Errorf("GET %s references %s with no ?v= cache-buster - a returning visitor will keep the previous release's copy", path, ref)
+			}
+		}
+	}
+}
+
+const versionPlaceholderForTest = "{{VERSION}}"
+
 // TestLandingLinksToApp guards the one link that makes the two-surface split
 // navigable: if the landing's call to action drifts away from /app/, the
 // front door stops opening onto the tool.

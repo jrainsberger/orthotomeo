@@ -25,9 +25,21 @@ func mustSub(f embed.FS, dir string) fs.FS {
 }
 
 func handleIndex(w http.ResponseWriter, r *http.Request) {
-	servePage(w, "index.html")
+	serveVersionedPage(w, "index.html")
 }
 
+// versionPlaceholder is the token every served page substitutes for the
+// running version. It appears in visible copy (the footer) and, more
+// importantly, in the asset URLs: /static/style.css?v=0.2.0.
+//
+// That query string is the cache-buster. The embedded assets are served with
+// a one-hour max-age and their filenames are not content-hashed, so without
+// it a returning visitor keeps last release's CSS and JS for up to an hour
+// after a deploy - which for a redesign means a broken-looking page with no
+// way for them to know why. Stamping the version into the URL makes a
+// release change the URL, so the browser fetches the new file and the old
+// one simply ages out.
+//
 // versionPlaceholder is the token in landing.html that handleLanding
 // replaces with the running version. A placeholder rather than a hardcoded
 // string in the HTML, because a version that has to be edited by hand in a

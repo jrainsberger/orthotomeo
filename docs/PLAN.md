@@ -2760,6 +2760,253 @@ copying".
 
 ---
 
+# Phase 8 - user feedback, first cohort (filed 2026-07-25)
+
+*Provenance: a batch of requests from real users in the week after the public
+launch. Triaged against the live service and the code before filing; each
+ticket records what was verified rather than what was reported. Execute in
+number order - T47 is a correctness bug and everything else is additive.*
+
+### T47 - concordance sort order is missing its primary key  `NEXT`
+
+**This is a bug, not a feature request.** A user asked what the sort order of
+search results was. The honest answer is that there is not one.
+
+`concord.wordsMatching` (`concord/concord.go`, the `ORDER BY` on the
+`wordsMatching` query) sorts `v.chapter, v.verse, w.word_no`. It selects
+`v.book_id` and never orders by it. Across a multi-book result every book's
+chapter 1 verse 1 collates together, then every book's 1:2, and so on.
+
+Verified against the live service 2026-07-25, `lemma=logos` in TAGNT (332 hits):
+
+```
+Act.1.1  Jhn.1.1  Jhn.1.1  Jhn.1.1  1Jn.1.1  Rev.1.2  Luk.1.2  Tit.1.3  Rev.1.3  Luk.1.4
+```
+
+**Fix:** join `books` and order by canonical book order first. Do NOT sort on
+`v.book_id` directly - that assumes insertion order equals canonical order,
+which is true today and is an implicit dependency the schema does not state.
+
+**Acceptance:**
+- A concordance result spanning several books returns in canonical order,
+  then chapter, verse, word number.
+- Regression test asserting exactly that over a multi-book fixture. This is
+  the class of thing that regresses silently, so the test is the deliverable
+  as much as the fix.
+- `/docs` states the sort order; the results header in the web UI says
+  "canonical order" so the question does not need asking again.
+
+**Note:** `countMatches` and the by-book count breakdown are unaffected (they
+aggregate, they do not order). Only the citation list is wrong.
+
+---
+
+### T48 - collapse Attestation into a single Word mode (web UI only)  `NEXT`
+
+Two users independently reported that Attestation shows nothing the other
+modes do not. **Confirmed against the live API** for the same word
+(`Jhn 1:1 #5`):
+
+| Field | `/attest` | `/parse` | `/interlinear` |
+|---|---|---|---|
+| text, translit, lemma, dstrong | yes | yes | yes |
+| attestation, manuscripts | yes | yes | **no** |
+| grammar | **no** | yes | yes |
+| gloss | **no** | **no** | yes |
+
+`/attest` is a **strict subset of `/parse`**. As a distinct UI mode it earns
+nothing. Parse and Interlinear differ by exactly two fields in each direction.
+
+**Do:** replace the `attest`, `parse` and `interlinear` pills with one **Word**
+mode rendering the union of all four columns. Seven pills become five.
+
+**Do NOT touch the HTTP or MCP surface.** `/attest` is published in the API
+reference and is one of the twelve MCP tools; an agent that needs attestation
+alone should not have to pull grammar and gloss it will discard. UI redundancy
+and API redundancy are different problems and only the first one is real here.
+This is invariant-adjacent: published fields get removed when they are *wrong*,
+not when they are merely unused.
+
+**DECIDED 2026-07-25 (Justin): drawer, with the attestation code inline as a
+compact badge.** The full `manuscripts` string
+(`NA28+NA27+Tyn+SBL+WH+Treg+TR+Byz`) goes in the existing per-row provenance
+drawer; the `attestation` code itself (`NKO`) renders inline as a small badge
+next to the word.
+
+Rationale: the code is the part a reader scans - it is the signal that this
+word's witnesses differ at all - while the expanded manuscript list is
+reference material consulted once, not read continuously. Putting the badge
+inline keeps divergence *visible by default* (surfacing divergence rather than
+smoothing it is invariant #4's spirit) without the default view becoming a wall
+of sigla. A word with unanimous attestation and a word that splits between
+critical and Byzantine editions must be distinguishable at a glance, and the
+badge is what does that.
+
+**Badge requirements:** the code must not be the only carrier of meaning -
+give it a `title`/accessible name expanding to the manuscript list, and do not
+encode anything in colour alone. Render through `textContent` (see T51).
+
+**Acceptance:** one Word mode; every field from all three endpoints reachable;
+`attestation` code visible inline, `manuscripts` in the drawer; badge has an
+accessible expansion and is not colour-only; `/attest`, `/parse`,
+`/interlinear` unchanged and their tests still green; MCP tool descriptions
+unchanged.
+
+---
+
+### T49 - form defaults so the tool demonstrates itself  `NEXT`
+
+`MAT` is currently a *placeholder* on the book field, not a value, and the
+number inputs are empty. A first-time visitor who presses Search gets an error
+message as their first experience of the engine.
+
+**Do:** default book to `MAT` and every number input (chapter, verse, start/end
+chapter, start/end verse) to `1`. Arriving and pressing Search returns
+Matthew 1:1 in the KJV.
+
+Trivial, and the highest ratio of first-impression improvement to effort in
+this phase.
+
+**Acceptance:** a fresh page load with no interaction submits successfully in
+every mode that takes a reference.
+
+---
+
+### T50 - Prev/Next navigation on Verse, Passage and Word modes  `NEXT` `DESIGN`
+
+Requested for reading continuity: stepping through verses currently means
+retyping the reference.
+
+**The blocker is that the client cannot compute "next".** It has no chapter
+lengths, so it cannot tell that Matthew 1 ends at verse 25.
+
+**Recommended approach:** extend `/books` with per-chapter verse counts. That
+data is immutable for a given build, comes from the checked-in registry and the
+verses spine rather than from a query, and makes prev/next entirely
+client-side with no new endpoint and no extra engine work. `/books` is already
+fetched on every page load and is `classFree` in the rate limiter; it must stay
+that way. Coordinate with T45's caching decision, since this grows the payload.
+
+**DESIGN - the corpus-coverage question.** Verse and Passage run over the
+canonical spine and can roll across chapter and book boundaries freely. **Word
+mode is corpus-scoped**: TAGNT stops at Revelation 22:21, TAHOT at Malachi 4:6.
+Next must clamp at the corpus's coverage rather than stepping into an empty
+result - and the clamp should say why, not just disable silently. Same
+principle as the recension refusal: name the boundary rather than hide it.
+
+**Acceptance:** prev/next on Verse, Passage and Word; correct roll across
+chapter and book boundaries in canonical order; clamped with a stated reason at
+corpus edges; keyboard accessible.
+
+---
+
+### T51 - hover and click on original-language words  `NEXT`
+
+Requested: hovering a Greek word should show its lemma; clicking should jump to
+that word's entry in the listing below.
+
+**Do:** hover or focus reveals lemma, gloss and parse. Click or tap scrolls to
+the corresponding entry and marks it.
+
+**Three constraints that are cheaper to design in than to retrofit:**
+
+1. **Touch has no hover.** First tap reveals the card, second tap navigates.
+   Without this the feature does not exist on phones, and the mobile menu work
+   from the launch says mobile is a real audience here.
+2. **Keyboard.** The words must be focusable with a visible focus ring, or this
+   is a keyboard-inaccessible feature in a research tool. The launch already
+   did an accessibility pass; do not regress it.
+3. **Render through `textContent`.** `app.js` already renders lexicon markup
+   through `innerHTML`, and the CSP was deliberately widened without
+   `unsafe-inline` partly because of that. Tooltip content is corpus-derived
+   and must not become a second `innerHTML` site.
+
+**Acceptance:** hover, focus and tap all reveal the same data; click navigates
+and highlights; no new `innerHTML` call sites; CSP unchanged.
+
+---
+
+### T52 - "why these editions" note (the ESV answer)  `NEXT`
+
+Users are asking for the ESV. **Decided 2026-07-25 (Justin): no.**
+
+The ESV is licensed by Crossway. The text cannot be redistributed in a
+database; their API is per-application, prohibits storing the full text, and
+caps how much of a book may be served. Every source in `sources.json` carries a
+`shippable` flag for exactly this reason and the corpus is public domain or
+CC BY throughout. This is the same wall that parked T43 (CC BY-SA) and the
+non-shippable user-fetch pattern for the NC Rahlfs LXX, and the ESV is a
+clearer no than either.
+
+**The useful answer:** people asking for the ESV are asking for *something
+modern and readable*, not for Crossway specifically. **BSB is that**, it is
+public domain since 2023-04-30, and it is already loaded.
+
+**Do:** a short "why these editions" section on the landing page or `/docs`
+stating the licensing constraint as a design position, and naming BSB as the
+modern option. Converts a recurring support question into a stated principle.
+
+**Acceptance:** the note exists and is linked from somewhere a user asking this
+question would land.
+
+---
+
+### T53 - gloss search ("search by meaning")  `V2`
+
+**Sequenced last deliberately (Justin, 2026-07-25).** Filed now so the
+reasoning is not re-derived later.
+
+**The request was "synonym search." Declined as asked.** A synonym list for
+Greek or Hebrew is an editorial judgment - someone decided those words are
+close enough. It would be the first row in the corpus with no source file
+behind it, breaking invariant #2 (every row carries `source_id`) and invariant
+#9 (no hand-curated content, nothing inferred by a model). It is also the exact
+boundary the engine exists to hold: the engine owns text, the reader owns
+meaning.
+
+**But "synonym" is three requests wearing one word, and two are derivable:**
+
+1. **"Other words that mean roughly this."** Search the English glosses already
+   loaded from the lexicon, return the lemmas. Mechanical, cited, no judgment.
+   Probably most of what was actually wanted. **This is the ticket.**
+2. **"Words from the same root."** Also mechanical, and half-specified already:
+   invariant #5 permits Hebrew matching by root, and Greek cognates cluster by
+   Strong's derivation. **Overlaps T46's cognate-search need** - T46 records
+   that rare-word search may not pay off without it. If both land, build it
+   once and share it.
+3. **"Semantically equivalent words."** This is Louw-Nida semantic domains,
+   which is the correct instrument and is copyrighted. Verdict:
+   `OUTSIDE THIS CORPUS`. Saying so is more useful to a scholar than a
+   homemade list.
+
+**Naming matters here.** Call it *gloss search* or *search by meaning* - it
+describes what the query does. Calling it "synonyms" would claim a semantic
+judgment the data does not make, which is the same overclaim as a confidence
+score computed from the wrong signal.
+
+**DECIDED 2026-07-25 (Justin): its own mode, not folded into Define.**
+
+Rationale: Define and gloss search ask opposite questions. Define takes an
+identifier you already have (`G3056`, or a lemma) and returns the entry - a
+known-item lookup with exactly one answer. Gloss search takes an English word
+you are guessing with and returns a *set* of candidate lemmas, which is a
+discovery query with a different result shape, a different failure mode
+(nothing matched vs. too many matched), and a different caveat attached to
+every response. Folding a one-to-many search into a one-to-one lookup mode
+would make the mode's own contract ambiguous, and the caveat - "this matched
+English glosses, not meaning" - would either apply to Define's results
+misleadingly or get dropped where it is most needed.
+
+Separate modes also keep the honest naming visible in the UI rather than buried
+in a result footnote.
+
+**Acceptance (when built):** its own pill; results are lemmas with the gloss
+that matched and its source edition; the response states that matching is on
+English glosses, not on meaning; no hand-authored word list anywhere in the
+build.
+
+---
+
 ## Dependency summary
 
 ```
@@ -2788,3 +3035,19 @@ on GCP, unblocked since T31 is done) is the only remaining unblocked ticket outs
 V2 - **T28** (desktop launcher) is now DONE too. All of Phase 3 (text/word import),
 T4b, T14, all of Phase 5 (T15-T19), T25, T20, T26, T27, T28, T31, T32, T33, T34,
 T35, and T36 are now DONE.
+
+**Phase 8 (user feedback, filed 2026-07-25).** All independent of each other
+except where noted; execute in number order.
+
+```
+T47 (concord sort order)  - BUG, do first, no deps
+T48 (collapse Attestation into Word mode)  - web UI only, no engine change
+T49 (form defaults)  - trivial, no deps
+T50 (prev/next)  -> needs per-chapter verse counts on /books; coordinate with T45 caching
+T51 (hover/click on words)  - pairs naturally with T48 (same Word mode surface)
+T52 ("why these editions" / ESV answer)  - docs only, decided
+T53 (gloss search)  - V2, last by decision; cognate half overlaps T46
+```
+
+T48 and T51 touch the same UI surface and are cheaper together than apart.
+T47 is the only correctness item in the phase.

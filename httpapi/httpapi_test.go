@@ -633,6 +633,102 @@ func TestAssetURLsAreContentFingerprinted(t *testing.T) {
 	}
 }
 
+// TestSitemapAgreesWithRobots is the guard that matters for these two files.
+//
+// They are separate constants describing the same policy, so they can disagree
+// - and the disagreement is silent. A sitemap that advertises a path
+// robots.txt disallows is a contradiction a crawler resolves by trusting
+// neither file, which is worse than having shipped no sitemap at all. /app/ is
+// the live example: it is in the nav, it is a real page, and it must NOT be in
+// the sitemap because it renders nothing without JavaScript and robots.txt
+// excludes it for that reason.
+func TestSitemapAgreesWithRobots(t *testing.T) {
+	ts := newTestServer(t)
+
+	get := func(path string) string {
+		t.Helper()
+		res, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", path, res.StatusCode)
+		}
+		b, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		return string(b)
+	}
+
+	sitemap, robots := get("/sitemap.xml"), get("/robots.txt")
+
+	var denied []string
+	for _, line := range strings.Split(robots, "\n") {
+		if rule, ok := strings.CutPrefix(strings.TrimSpace(line), "Disallow:"); ok {
+			if r := strings.TrimSpace(rule); r != "" {
+				denied = append(denied, r)
+			}
+		}
+	}
+
+	locs := regexp.MustCompile(`<loc>([^<]+)</loc>`).FindAllStringSubmatch(sitemap, -1)
+	if len(locs) == 0 {
+		t.Fatal("sitemap lists no URLs")
+	}
+	for _, m := range locs {
+		loc := m[1]
+		u, err := url.Parse(loc)
+		if err != nil {
+			t.Errorf("sitemap <loc>%s</loc> is not a URL: %v", loc, err)
+			continue
+		}
+		// Absolute URLs are required by the sitemap protocol; a relative one
+		// is silently dropped by crawlers.
+		if u.Scheme == "" || u.Host == "" {
+			t.Errorf("sitemap <loc>%s</loc> is not absolute", loc)
+		}
+		for _, rule := range denied {
+			if strings.HasPrefix(u.Path, rule) {
+				t.Errorf("sitemap advertises %s but robots.txt disallows %s - a crawler trusts neither file", loc, rule)
+			}
+		}
+	}
+
+	// The other half: robots.txt has to say where the sitemap is, or nothing
+	// finds it except by guessing the conventional path.
+	if !strings.Contains(robots, "Sitemap:") {
+		t.Error("robots.txt does not point at the sitemap")
+	}
+}
+
+// TestLLMsTxtServed checks the route exists and is served as readable text
+// rather than as a download.
+func TestLLMsTxtServed(t *testing.T) {
+	ts := newTestServer(t)
+	res, err := http.Get(ts.URL + "/llms.txt")
+	if err != nil {
+		t.Fatalf("GET /llms.txt: %v", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", res.StatusCode)
+	}
+	if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+		t.Errorf("Content-Type = %q, want text/plain", ct)
+	}
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	// The MCP endpoint is the one thing an assistant reading this file needs
+	// to be able to act on.
+	if !strings.Contains(string(b), "/mcp") {
+		t.Error("llms.txt does not name the MCP endpoint")
+	}
+}
+
 // assertRobotsPolicy checks the policy in both directions, because each
 // direction has its own real failure.
 //

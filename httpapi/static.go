@@ -167,6 +167,113 @@ func cacheStatic(next http.Handler) http.Handler {
 	})
 }
 
+// canonicalBase is the origin this service publishes itself under.
+//
+// Hardcoded rather than derived from the request's Host header, for two
+// reasons. The Host header is client-supplied, so building absolute URLs from
+// it lets anyone who can reach the service mint a sitemap advertising their
+// own hostname. And the pages already declare this same origin in
+// <link rel="canonical"> and og:url - a sitemap that disagreed with the
+// canonical tag would be describing a different site than the pages claim to
+// be. One constant, one answer.
+//
+// A deployment on another origin should change this alongside those tags.
+const canonicalBase = "https://orthotomeo.app"
+
+// sitemapXML lists the pages worth indexing. Exactly two, and it must stay
+// consistent with robotsTxt: /app/ is deliberately absent because robots.txt
+// disallows it, and a sitemap entry for a disallowed path is a contradiction
+// a crawler resolves by trusting neither.
+//
+// No <lastmod>. It would have to come from the build, which changes on every
+// deploy whether or not the page did, and a lastmod that cries wolf is worse
+// than none - crawlers discount the signal once it stops correlating with
+// real change. No <priority> or <changefreq> either: both are ignored by
+// every major crawler and exist here only as noise.
+const sitemapXML = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>` + canonicalBase + `/</loc></url>
+  <url><loc>` + canonicalBase + `/docs</loc></url>
+</urlset>
+`
+
+func handleSitemap(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.Write([]byte(sitemapXML))
+}
+
+// llmsTxt describes the service to an assistant that has been pointed at the
+// site but is not connected over MCP.
+//
+// It is a description, not an instruction set. The distinction matters here
+// more than on most sites: this engine exists because a model's recall of
+// scripture is unreliable, and a file that an assistant reads and treats as
+// direction is exactly the shape of a prompt-injection vector. So it states
+// what the service is and how to reach it, and leaves what to do about that
+// to whoever is running the assistant.
+//
+// llms.txt is a proposed convention (llmstxt.org), not a standard, and
+// nothing consumes it automatically today. It costs one route.
+const llmsTxt = `# orthotomeo
+
+> A read-only scripture-study engine over a cited biblical corpus. Answers are
+> retrieved from published source files, not recalled - and a query returns
+> every match or an explicit error, never a sample.
+
+The corpus is a derived SQLite database built from openly licensed published
+editions: the Greek New Testament and Hebrew Old Testament with morphology and
+Strong's tagging, two Septuagint witnesses, Strong's lexicons, and several
+public-domain English translations. Every row carries the edition it came
+from, its locator inside that source, and its licence.
+
+## What it is useful for
+
+- Concordance work. Every occurrence of a lemma or Strong's number across the
+  tagged corpus, complete or refused with an exact count.
+- Morphology and lexicon lookups for a specific word in a specific verse.
+- Reading one reference across several editions at once, including where a
+  reference does not exist in an edition - absence is reported as data.
+- Manuscript attestation, reported as neutral data rather than argued.
+
+## Connect over MCP
+
+` + canonicalBase + `/mcp
+
+Twelve tools over the same engine as the HTTP API. Full reference below.
+
+## HTTP API
+
+Every endpoint is GET and returns JSON. There is no mutation surface.
+
+- ` + canonicalBase + `/verse - one reference, one citation per edition
+- ` + canonicalBase + `/passage - a contiguous single-book range
+- ` + canonicalBase + `/concord - complete-or-fail concordance
+- ` + canonicalBase + `/count - how many a query would match, before running it
+- ` + canonicalBase + `/interlinear - a verse word by word
+- ` + canonicalBase + `/define - lexicon entry for a Strong's number
+- ` + canonicalBase + `/parse - morphology for one word
+- ` + canonicalBase + `/attest - manuscript attestation for one word
+
+## Reference
+
+- Full API and MCP documentation: ` + canonicalBase + `/docs
+- Web query tool: ` + canonicalBase + `/app/
+- Source: https://github.com/jrainsberger/orthotomeo
+
+## Limits
+
+The public instance is rate limited per day. A query matching more than the
+result cap is refused outright with the exact count rather than truncated -
+completeness is the point, so a partial answer is treated as a failure.
+`
+
+func handleLLMs(w http.ResponseWriter, r *http.Request) {
+	// text/plain, not text/markdown: this is meant to be readable in a browser
+	// tab, and text/markdown prompts a download in most of them.
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Write([]byte(llmsTxt))
+}
+
 // robotsTxt opens the prose pages and denies the query surface.
 //
 // This was a blanket "Disallow: /" while the deployment had no UI at all -
@@ -214,6 +321,8 @@ Disallow: /app/
 
 # Everything else - /, /docs, /static/ - is open. /static/ matters:
 # social crawlers check robots.txt before fetching the og:image.
+
+Sitemap: ` + canonicalBase + `/sitemap.xml
 `
 
 // handleRobots serves robotsTxt at the conventional path. Registered on both

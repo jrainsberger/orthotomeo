@@ -139,7 +139,7 @@
         <tr>
           <td data-label="Endpoint"><code>/interlinear</code></td>
           <td data-label="Parameters"><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td>
-          <td data-label="Returns">Row-aligned original text, transliteration, lemma, gloss, and grammar. Returns <code>words</code> rather than <code>citations</code>.</td>
+          <td data-label="Returns">Row-aligned original text, transliteration, lemma, gloss, grammar, and manuscript attestation - the complete word row. Returns <code>words</code> rather than <code>citations</code>.</td>
         </tr>
         <tr>
           <td data-label="Endpoint"><code>/define</code></td>
@@ -182,7 +182,7 @@
         <tr><td data-label="Tool"><code>parse</code></td><td data-label="Expects"><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td><td data-label="Does">dStrong plus expanded morphology. LXX corpora carry no morphology and are always flagged.</td></tr>
         <tr><td data-label="Tool"><code>lemmatize</code></td><td data-label="Expects"><code>book</code> <code>chapter</code> <code>verse</code> <code>corpus</code></td><td data-label="Does">The ordered lemma list for a verse. Words with no lemma are omitted, never invented.</td></tr>
         <tr><td data-label="Tool"><code>attestation</code></td><td data-label="Expects"><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td><td data-label="Does">Manuscript attestation as neutral text-critical data.</td></tr>
-        <tr><td data-label="Tool"><code>interlinear</code></td><td data-label="Expects"><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td><td data-label="Does">Row-aligned original, transliteration, gloss, and grammar.</td></tr>
+        <tr><td data-label="Tool"><code>interlinear</code></td><td data-label="Expects"><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td><td data-label="Does">Row-aligned original, transliteration, gloss, grammar, and manuscript attestation.</td></tr>
         <tr><td data-label="Tool"><code>lexicon_lookup</code></td><td data-label="Expects"><code>dstrong</code></td><td data-label="Does">One lexicon entry.</td></tr>
         <tr><td data-label="Tool"><code>cite</code></td><td data-label="Expects"><code>citations[]</code></td><td data-label="Does">Renders citations as fully-attributed Markdown for pasting into notes.</td></tr>
       </tbody>

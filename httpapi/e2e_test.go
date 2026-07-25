@@ -76,15 +76,16 @@ func TestE2EIndexPageLoadsSearchForm(t *testing.T) {
 	}
 }
 
-// TestE2EParseSearchRendersResultsTable drives the real UI end to end: pick
-// "parse" mode (which shows/hides fields via app.js's real change listener,
+// TestE2EWordSearchRendersResultsTable drives the real UI end to end: pick
+// "word" mode (which shows/hides fields via app.js's real change listener,
 // not simulated), fill the ref + corpus fields, submit, and confirm the
-// results table that comes back from a real fetch() to /parse actually
-// renders the expected word. This is the one thing httpapi_test.go's
+// results table that comes back from a real fetch() to /interlinear actually
+// renders the expected word. T48 collapsed the old parse/attest/interlinear
+// pills into this one mode. This is the one thing httpapi_test.go's
 // handler-level tests structurally cannot prove - that the DOM, the mode
 // switching, and the fetch/render JS in app.js actually work together in a
 // real browser.
-func TestE2EParseSearchRendersResultsTable(t *testing.T) {
+func TestE2EWordSearchRendersResultsTable(t *testing.T) {
 	e, err := engine.Open(buildFixture(t))
 	if err != nil {
 		t.Fatalf("engine.Open: %v", err)
@@ -105,7 +106,7 @@ func TestE2EParseSearchRendersResultsTable(t *testing.T) {
 		// corpus/word fields, same as a real user picking the dropdown.
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
-			sel.value = 'parse';
+			sel.value = 'word';
 			sel.dispatchEvent(new Event('change'));
 		})()`, nil),
 		chromedp.WaitVisible(`[data-field="corpus"].active`),
@@ -121,8 +122,8 @@ func TestE2EParseSearchRendersResultsTable(t *testing.T) {
 	if !strings.Contains(resultsText, "G0859") {
 		t.Errorf("results table text = %q, want it to contain G0859", resultsText)
 	}
-	if !strings.Contains(resultsText, "MAT.26.28") {
-		t.Errorf("results table text = %q, want it to contain MAT.26.28", resultsText)
+	if !strings.Contains(resultsText, "MAT 26:28") {
+		t.Errorf("results table text = %q, want it to contain the verse-panel reference MAT 26:28", resultsText)
 	}
 }
 
@@ -220,7 +221,7 @@ func TestE2EVerseRefCellIsPlainTextNotACrossLink(t *testing.T) {
 }
 
 // TestE2EDStrongLinkNavigatesToDefine is the direct test for the flagged
-// UX gap: a dStrong cell in a parse/concord result must be a real,
+// UX gap: a dStrong cell in a word/concord result must be a real,
 // clickable cross-link into define mode, landing on the full gloss +
 // definition, not a dead-end piece of text a reader has to retype
 // elsewhere.
@@ -242,7 +243,7 @@ func TestE2EDStrongLinkNavigatesToDefine(t *testing.T) {
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
-			sel.value = 'parse';
+			sel.value = 'word';
 			sel.dispatchEvent(new Event('change'));
 		})()`, nil),
 		chromedp.WaitVisible(`[data-field="corpus"].active`),
@@ -253,8 +254,8 @@ func TestE2EDStrongLinkNavigatesToDefine(t *testing.T) {
 		chromedp.SetValue(`input[name="word"]`, "2", chromedp.ByQuery), // scope to the single G0859 word, so the row selectors below are unambiguous
 		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
-		// parse row columns: ordinal, ref, edition, text, lemma, dstrong, ...
-		chromedp.Click(`#results tbody tr td:nth-child(6) a.xlink`, chromedp.ByQuery),
+		// word row columns: ordinal, text, lemma, dstrong, gloss, grammar, witnesses, confidence
+		chromedp.Click(`#results tbody tr td:nth-child(4) a.xlink`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.entry-card`, chromedp.ByQuery),
 		chromedp.Value(`#mode`, &mode, chromedp.ByID),
 		chromedp.Text(`.entry-card`, &entryText, chromedp.ByQuery),
@@ -289,7 +290,7 @@ func TestE2ELemmaLinkNavigatesToConcord(t *testing.T) {
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
-			sel.value = 'parse';
+			sel.value = 'word';
 			sel.dispatchEvent(new Event('change'));
 		})()`, nil),
 		chromedp.WaitVisible(`[data-field="corpus"].active`),
@@ -300,8 +301,8 @@ func TestE2ELemmaLinkNavigatesToConcord(t *testing.T) {
 		chromedp.SetValue(`input[name="word"]`, "2", chromedp.ByQuery), // scope to the single G0859 word, so the row selectors below are unambiguous
 		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
-		// parse row columns: ordinal, ref, edition, text, lemma, dstrong, ...
-		chromedp.Click(`#results tbody tr td:nth-child(5) a.xlink`, chromedp.ByQuery),
+		// word row columns: ordinal, text, lemma, dstrong, gloss, grammar, witnesses, confidence
+		chromedp.Click(`#results tbody tr td:nth-child(3) a.xlink`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
 		chromedp.Value(`#mode`, &mode, chromedp.ByID),
 		chromedp.Text(`#results`, &resultsText, chromedp.ByQuery),
@@ -337,7 +338,7 @@ func TestE2EBackLinkRestoresPriorResults(t *testing.T) {
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
-			sel.value = 'parse';
+			sel.value = 'word';
 			sel.dispatchEvent(new Event('change'));
 		})()`, nil),
 		chromedp.WaitVisible(`[data-field="corpus"].active`),
@@ -348,8 +349,8 @@ func TestE2EBackLinkRestoresPriorResults(t *testing.T) {
 		chromedp.SetValue(`input[name="word"]`, "2", chromedp.ByQuery), // scope to the single G0859 word, so the row selectors below are unambiguous
 		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
-		// parse row columns: ordinal, ref, edition, text, lemma, dstrong, ...
-		chromedp.Click(`#results tbody tr td:nth-child(6) a.xlink`, chromedp.ByQuery),
+		// word row columns: ordinal, text, lemma, dstrong, gloss, grammar, witnesses, confidence
+		chromedp.Click(`#results tbody tr td:nth-child(4) a.xlink`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.entry-card`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#backLink`, chromedp.ByID),
 		chromedp.Click(`#backLink`, chromedp.ByID),
@@ -358,11 +359,11 @@ func TestE2EBackLinkRestoresPriorResults(t *testing.T) {
 		chromedp.Text(`#results`, &resultsAfterBack, chromedp.ByQuery),
 	)
 	skipIfNoBrowser(t, err)
-	if modeAfterBack != "parse" {
-		t.Errorf("mode after back = %q, want parse (the mode before the cross-link jump)", modeAfterBack)
+	if modeAfterBack != "word" {
+		t.Errorf("mode after back = %q, want word (the mode before the cross-link jump)", modeAfterBack)
 	}
 	if !strings.Contains(resultsAfterBack, "G0859") {
-		t.Errorf("results after back = %q, want the original parse results restored", resultsAfterBack)
+		t.Errorf("results after back = %q, want the original word results restored", resultsAfterBack)
 	}
 }
 
@@ -389,7 +390,7 @@ func TestE2EDStrongHoverShowsGlossTooltip(t *testing.T) {
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
-			sel.value = 'parse';
+			sel.value = 'word';
 			sel.dispatchEvent(new Event('change'));
 		})()`, nil),
 		chromedp.WaitVisible(`[data-field="corpus"].active`),
@@ -400,14 +401,78 @@ func TestE2EDStrongHoverShowsGlossTooltip(t *testing.T) {
 		chromedp.SetValue(`input[name="word"]`, "2", chromedp.ByQuery), // scope to the single G0859 word, so the row selectors below are unambiguous
 		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
-		// parse row columns: ordinal, ref, edition, text, lemma, dstrong, ...
-		chromedp.Evaluate(`document.querySelector('#results tbody tr td:nth-child(6) a.xlink').dispatchEvent(new Event('mouseenter'))`, nil),
+		// word row columns: ordinal, text, lemma, dstrong, gloss, grammar, witnesses, confidence
+		chromedp.Evaluate(`document.querySelector('#results tbody tr td:nth-child(4) a.xlink').dispatchEvent(new Event('mouseenter'))`, nil),
 		chromedp.Sleep(600*time.Millisecond), // past the 250ms debounce + a real fetch round trip
 		chromedp.Text(`.gloss-tooltip`, &tooltipText, chromedp.ByQuery),
 	)
 	skipIfNoBrowser(t, err)
 	if !strings.Contains(tooltipText, "forgiveness") {
 		t.Errorf("tooltip text = %q, want it to contain the resolved gloss", tooltipText)
+	}
+}
+
+// TestE2EAttestationBadgeIsVisibleAndReachable is the T48 acceptance test.
+//
+// The decision was that the attestation code shows inline while the full
+// manuscript list stays one interaction away. Both halves matter and both
+// can regress silently: drop the badge and every word looks unanimously
+// attested, which is a false negative on the divergence the corpus exists
+// to preserve; make the manuscript list mouse-only and the detail is gone
+// for keyboard users with nothing on screen to say so.
+//
+// So this drives the keyboard path specifically - a real focus event, not
+// a hover - and asserts the editions come back.
+func TestE2EAttestationBadgeIsVisibleAndReachable(t *testing.T) {
+	e, err := engine.Open(buildFixture(t))
+	if err != nil {
+		t.Fatalf("engine.Open: %v", err)
+	}
+	defer e.Close()
+	ts := httptest.NewServer(httpapi.New(e).Handler())
+	defer ts.Close()
+
+	runCtx, cancel := context.WithTimeout(newE2EContext(t), 20*time.Second)
+	defer cancel()
+
+	var badgeText, badgeLabel, tabIndex, tooltipText string
+	err = chromedp.Run(runCtx,
+		chromedp.Navigate(ts.URL+"/app/"),
+		chromedp.WaitVisible(`#search`, chromedp.ByID),
+		chromedp.Evaluate(`(() => {
+			const sel = document.querySelector('#mode');
+			sel.value = 'word';
+			sel.dispatchEvent(new Event('change'));
+		})()`, nil),
+		chromedp.WaitVisible(`[data-field="corpus"].active`),
+		chromedp.SetValue(`input[name="book"]`, "MAT", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="chapter"]`, "26", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="verse"]`, "28", chromedp.ByQuery),
+		chromedp.SetValue(`select[name="corpus"]`, "TAGNT", chromedp.ByQuery),
+		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
+		// Visible on the row without any interaction at all.
+		chromedp.Text(`#results tbody tr .badge.attest`, &badgeText, chromedp.ByQuery),
+		chromedp.AttributeValue(`#results tbody tr .badge.attest`, "aria-label", &badgeLabel, nil),
+		chromedp.AttributeValue(`#results tbody tr .badge.attest`, "tabindex", &tabIndex, nil),
+		// Keyboard path: focus, not mouseenter.
+		chromedp.Evaluate(`document.querySelector('#results tbody tr .badge.attest').dispatchEvent(new Event('focus'))`, nil),
+		chromedp.Text(`.gloss-tooltip`, &tooltipText, chromedp.ByQuery),
+	)
+	skipIfNoBrowser(t, err)
+
+	if badgeText != "NKO" {
+		t.Errorf("badge text = %q, want the fixture's attestation code NKO shown inline", badgeText)
+	}
+	if tabIndex != "0" {
+		t.Errorf("badge tabindex = %q, want 0 - the badge must be reachable by keyboard", tabIndex)
+	}
+	// The code is not the only carrier of meaning: the label spells it out.
+	if !strings.Contains(badgeLabel, "Nestle-Aland") {
+		t.Errorf("badge aria-label = %q, want the Type letters expanded into edition names", badgeLabel)
+	}
+	if !strings.Contains(tooltipText, "NA28+TR+Byz") {
+		t.Errorf("tooltip on focus = %q, want the fixture's manuscript list", tooltipText)
 	}
 }
 

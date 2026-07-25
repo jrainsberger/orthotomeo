@@ -64,12 +64,14 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="10" x2="20" y2="10"></line><line x1="4" y1="14" x2="20" y2="14"></line><line x1="4" y1="18" x2="14" y2="18"></line></svg>Passage</button>
     <button type="button" class="pill" data-mode="concord">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"></circle><line x1="15" y1="15" x2="20" y2="20"></line></svg>Concordance</button>
-    <button type="button" class="pill" data-mode="parse">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="1"></rect><line x1="9.3" y1="5" x2="9.3" y2="19"></line><line x1="14.7" y1="5" x2="14.7" y2="19"></line></svg>Parse</button>
-    <button type="button" class="pill" data-mode="attest">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 4v14a2 2 0 0 0 2 2h10"></path><line x1="6" y1="9" x2="14" y2="9"></line><line x1="6" y1="13" x2="12" y2="13"></line></svg>Attestation</button>
-    <button type="button" class="pill" data-mode="interlinear">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="8" x2="20" y2="8"></line><line x1="4" y1="16" x2="20" y2="16"></line><line x1="12" y1="8" x2="12" y2="16" stroke-dasharray="1.5 2"></line></svg>Interlinear</button>
+    <!-- One Word mode replaces the old Parse / Attestation / Interlinear
+         pills (T48). /attest was a strict subset of /parse, and Parse and
+         Interlinear differed by two fields each way, so three pills asked
+         the same question three times. All three HTTP endpoints and their
+         MCP tools are unchanged - this collapse is the UI's, not the
+         API's. -->
+    <button type="button" class="pill" data-mode="word">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="8" x2="20" y2="8"></line><line x1="4" y1="16" x2="20" y2="16"></line><line x1="12" y1="8" x2="12" y2="16" stroke-dasharray="1.5 2"></line></svg>Words</button>
     <button type="button" class="pill" data-mode="define">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="11" y1="8" x2="11" y2="12"></line><circle cx="11" cy="14.5" r="0.6" fill="currentColor" stroke="none"></circle></svg>Define</button>
   </nav>
@@ -80,9 +82,7 @@
       <option value="verse">verse</option>
       <option value="passage">passage</option>
       <option value="concord">concord</option>
-      <option value="parse">parse</option>
-      <option value="attest">attest</option>
-      <option value="interlinear">interlinear</option>
+      <option value="word">word</option>
       <option value="define">define</option>
     </select>
 

@@ -27,15 +27,17 @@ const MODES = {
     // skips it because the field holds no named input.
     fields: ["query", "corpus", "by", "phrase", "window", "countfirst"],
   },
-  parse: {
-    endpoint: "/parse",
-    fields: ["book", "chapter", "verse", "word", "corpus"],
-  },
-  attest: {
-    endpoint: "/attest",
-    fields: ["book", "chapter", "verse", "word", "corpus"],
-  },
-  interlinear: {
+  // One Word mode over /interlinear (T48). It replaced three pills - parse,
+  // attest and interlinear - that asked the same question three times:
+  // /attest was a strict subset of /parse, and /interlinear carried
+  // everything /parse did except attestation, which T48 added to it. So
+  // /interlinear is now the complete word row and one request answers what
+  // used to take three modes.
+  //
+  // The endpoints themselves are untouched and still separately documented:
+  // an MCP client that wants attestation alone should not have to pull
+  // grammar and gloss it will discard. This collapse is the UI's.
+  word: {
     endpoint: "/interlinear",
     fields: ["book", "chapter", "verse", "word", "corpus"],
   },
@@ -250,7 +252,7 @@ function render(mode, body) {
     renderEntry(body);
     return;
   }
-  if (mode === "interlinear") {
+  if (mode === "word") {
     renderSummary(mode, (body.words || []).length, body);
     renderWords(body.words || []);
     renderSources(body.sources || {});
@@ -269,7 +271,7 @@ function render(mode, body) {
 function renderSummary(mode, n, body) {
   const rows = body.citations || body.words || [];
   const flagged = rows.filter((r) => r.confidence && r.confidence !== "High").length;
-  const noun = mode === "interlinear" ? "words" : mode === "verse" || mode === "passage" ? "citations" : "matches";
+  const noun = mode === "word" ? "words" : mode === "verse" || mode === "passage" ? "citations" : "matches";
 
   const bar = el("div", { class: "result-bar" }, [
     el("div", { class: "result-what", text: describeQuery(mode) }),
@@ -517,7 +519,7 @@ function refCell(ref, corpus) {
   const text = `${ref.book}.${ref.chapter}.${ref.verse}`;
   if (!corpus || !WORD_CORPORA.has(corpus)) return el("td", { text });
   return el("td", {}, [
-    xlink(text, () => crossLinkTo("interlinear", { book: ref.book, chapter: String(ref.chapter), verse: String(ref.verse), corpus })),
+    xlink(text, () => crossLinkTo("word", { book: ref.book, chapter: String(ref.chapter), verse: String(ref.verse), corpus })),
   ]);
 }
 
@@ -525,6 +527,47 @@ function lemmaCell(lemma, corpus) {
   if (!lemma) return el("td", {});
   if (!corpus) return el("td", { dir: "auto", text: lemma });
   return el("td", { dir: "auto" }, [xlink(lemma, () => crossLinkTo("concord", { query: lemma, corpus, by: "lemma" }))]);
+}
+
+// attestationCell is the T48 witnesses badge: the Type code (NKO, KO, ...)
+// visible on every word row, with the manuscript list one hover or one
+// keypress away rather than filling a column nobody scans.
+//
+// Why it is visible by default at all: a word every witness carries and a
+// word that divides between the critical and Byzantine editions must be
+// distinguishable at a glance. Surfacing that divergence is the point -
+// hiding it behind a click would smooth over exactly what the corpus was
+// built to keep.
+//
+// Accessibility: the code is never the only carrier of meaning. It is
+// focusable, it has an aria-label spelling out the editions in words, and
+// nothing here is encoded in colour. Focus reveals the same tooltip hover
+// does, so it is reachable without a mouse.
+function attestationCell(attestation, manuscripts) {
+  const td = el("td", { class: "attest-cell" });
+  if (!attestation) return td;
+
+  const detail = [attestationTitle(attestation), manuscripts && `Editions: ${manuscripts}`]
+    .filter(Boolean)
+    .join(" ");
+  const badge = el("span", {
+    class: "badge attest",
+    text: attestation,
+    tabindex: "0",
+    role: "note",
+    "aria-label": detail || attestation,
+  });
+  badge.addEventListener("mouseenter", () => showStaticTooltip(badge, detail));
+  badge.addEventListener("focus", () => showStaticTooltip(badge, detail));
+  badge.addEventListener("mouseleave", hideTooltip);
+  badge.addEventListener("blur", hideTooltip);
+  // Touch has no hover and no focus-on-tap for a span: make a tap toggle it.
+  badge.addEventListener("click", () => {
+    if (tooltipEl && tooltipEl.style.display === "block") hideTooltip();
+    else showStaticTooltip(badge, detail);
+  });
+  td.appendChild(badge);
+  return td;
 }
 
 function dstrongCell(dstrong) {
@@ -575,6 +618,18 @@ function positionTooltip(target) {
 function cancelGlossPreview() {
   clearTimeout(hoverTimer);
   hideTooltip();
+}
+
+// showStaticTooltip puts already-known text in the same tooltip the gloss
+// preview uses - no fetch, no debounce. Reuses one surface so a reader never
+// has two different kinds of popup, and so keyboard focus reveals the same
+// thing hover does.
+function showStaticTooltip(target, text) {
+  if (!text) return;
+  const tip = ensureTooltip();
+  positionTooltip(target);
+  tip.textContent = text;
+  tip.style.display = "block";
 }
 
 function scheduleGlossPreview(target, dstrong) {
@@ -746,7 +801,7 @@ function labelCells(row, labels) {
 
 const CITATION_LABELS = ["", "ref", "edition", "text", "lemma", "dstrong",
   "grammar", "type", "manuscripts", "confidence", ""];
-const WORD_LABELS = ["", "text", "lemma", "dstrong", "gloss", "grammar", "confidence"];
+const WORD_LABELS = ["", "text", "lemma", "dstrong", "gloss", "grammar", "witnesses", "confidence"];
 
 function renderCitations(cs, sources) {
   if (cs.length === 0) {
@@ -846,6 +901,7 @@ function renderWords(words) {
         el("th", { text: "dstrong" }),
         el("th", { text: "gloss" }),
         el("th", { text: "grammar" }),
+        el("th", { text: "witnesses" }),
         el("th", { text: "confidence" }),
       ]),
     ]),
@@ -859,12 +915,13 @@ function renderWords(words) {
       dstrongCell(w.dstrong),
       el("td", { text: w.gloss || "" }),
       grammarCell(w.grammar),
+      attestationCell(w.attestation, w.manuscripts),
       el("td", {}, [confidenceBadge(w.confidence, w.caveat)]),
     ]);
     labelCells(row, WORD_LABELS);
     tbody.appendChild(row);
     if (w.caveat) {
-      const cav = el("tr", {}, [el("td", { colspan: "7", class: "caveat", text: w.caveat })]);
+      const cav = el("tr", {}, [el("td", { colspan: String(WORD_LABELS.length), class: "caveat", text: w.caveat })]);
       tbody.appendChild(cav);
     }
   });

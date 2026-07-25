@@ -360,8 +360,9 @@ func RegisterTools(s *mcp.Server, e *engine.Engine) {
 		Title:       "Interlinear reading view",
 		Annotations: readOnlyAnnotations,
 		Description: "Returns a row-aligned reading view for every word in a verse (or one word, if word is given): original " +
-			"text, transliteration, gloss (via lexicon_lookup), and grammar stacked per word - the composed display shape " +
-			"for a study reading view, built on parse and lexicon_lookup rather than any new query.",
+			"text, transliteration, gloss (via lexicon_lookup), grammar, and manuscript attestation stacked per word - the " +
+			"composed display shape for a study reading view, built on parse and lexicon_lookup rather than any new query. " +
+			"This is the most complete per-word view; use parse or attestation when you want only one of those facets.",
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in wordScopedArgs) (*mcp.CallToolResult, interlinearResult, error) {
 		if in.Word != nil && *in.Word < 1 {
 			return nil, interlinearResult{}, fmt.Errorf("word must be >= 1 (1-based), got %d", *in.Word)

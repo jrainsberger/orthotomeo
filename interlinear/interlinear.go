@@ -21,17 +21,28 @@ import (
 // carried through verbatim from the underlying Citation - an interlinear
 // render of a Flagged word is still Flagged, not silently upgraded by
 // the presence of a gloss.
+//
+// Attestation/Manuscripts are carried through for the same reason and were
+// added by T48: the underlying Parse Citation has always had them, and
+// dropping them here meant a caller reading a verse word by word could not
+// see that a word's witnesses divide without issuing a second request to
+// /attest for the same word. Which editions carry a word is a fact about
+// the word, not a separate view of it, so withholding it from the word row
+// was the composition losing data the source already had. Pure pass-through
+// - no new query, no new source, nothing computed.
 type Word struct {
-	Ref        retriever.Ref        `json:"ref"`
-	Edition    string               `json:"edition"`
-	Text       string               `json:"text"`
-	Translit   string               `json:"translit,omitempty"`
-	Lemma      string               `json:"lemma,omitempty"`
-	Gloss      string               `json:"gloss,omitempty"`
-	DStrong    string               `json:"dstrong,omitempty"`
-	Grammar    string               `json:"grammar,omitempty"`
-	Confidence retriever.Confidence `json:"confidence"`
-	Caveat     string               `json:"caveat,omitempty"`
+	Ref         retriever.Ref        `json:"ref"`
+	Edition     string               `json:"edition"`
+	Text        string               `json:"text"`
+	Translit    string               `json:"translit,omitempty"`
+	Lemma       string               `json:"lemma,omitempty"`
+	Gloss       string               `json:"gloss,omitempty"`
+	DStrong     string               `json:"dstrong,omitempty"`
+	Grammar     string               `json:"grammar,omitempty"`
+	Attestation string               `json:"attestation,omitempty"`
+	Manuscripts string               `json:"manuscripts,omitempty"`
+	Confidence  retriever.Confidence `json:"confidence"`
+	Caveat      string               `json:"caveat,omitempty"`
 }
 
 // Build composes one Word per Citation, resolving Gloss via lexicon.Lookup
@@ -48,7 +59,9 @@ func Build(db *sql.DB, citations []retriever.Citation) ([]Word, error) {
 		w := Word{
 			Ref: c.Ref, Edition: c.Edition, Text: c.Text,
 			Translit: c.Translit, Lemma: c.Lemma, DStrong: c.DStrong,
-			Grammar: c.Grammar, Confidence: c.Confidence, Caveat: c.Caveat,
+			Grammar: c.Grammar, Attestation: c.Attestation,
+			Manuscripts: c.Manuscripts,
+			Confidence:  c.Confidence, Caveat: c.Caveat,
 		}
 		if c.DStrong != "" {
 			entry, err := lexicon.Lookup(db, c.DStrong)

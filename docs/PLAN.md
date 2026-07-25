@@ -2651,6 +2651,115 @@ that wakes the container.
 
 ---
 
+### T46 - extrabiblical Koine corpus  `V2` `DESIGN`
+
+**Provenance: one user, one week.** A minister researching specific words tried
+the tool and asked for it. That is a real use case from a real reader, not a
+survey - it is a strong signal about *a* need and weak evidence about how many
+people share it. Do not build on it yet. If a second and third request arrive
+independently, that changes.
+
+**What they asked for.** Occurrences of a word in extrabiblical sources across
+both low and high Koine, to see the breadth of how it is used. Their reasoning:
+it fixes the word within the range of language applicable to the New Testament.
+
+**The formulation that makes this safe, and belongs in the tool description:**
+
+> Extrabiblical Koine is evidence about the LANGUAGE, not about the TEXT.
+
+It establishes the possibility space - what a word could carry in that period
+and register. It cannot say which possibility a given passage takes; that stays
+fixed by scripture's own unambiguous cases, which is where the consistency
+axiom does its work. Breadth of usage is the concordance method extended to the
+language. It never becomes a vote on a verse.
+
+Without that line stated somewhere an assistant will read, this corpus is a
+drift vector: it is a well-stocked supply of "the word can mean X", which is
+the exact move the causal-eis precedent exists to refuse.
+
+**Leaning (not decided):**
+
+- **Separate DB, separate tool calls, results never merged in one response.** A
+  corpus_tier column in the existing DB puts every future query one forgotten
+  WHERE clause away from letting Josephus fix a New Testament word. Separate
+  artifacts make it impossible rather than discouraged, which is how the rest
+  of this engine handles the same class of risk.
+- Licensing may force it anyway: CC BY papyri and a CC BY-SA transcription
+  cannot ship in one artifact under the current licence. The non-shippable,
+  user-fetched pattern already exists for the NC Rahlfs LXX.
+- The schema wants to differ regardless. No canonical spine here - addressing
+  is work plus section (`Ant. 18.63`, `P.Oxy. 1.29`, `Ign. Eph. 7.2`), with no
+  versification, no alignment, and no confidence-from-alignment.
+
+**Register is a first-class axis, not metadata.** Bracketing the NT's own range
+is the point of the request, and the NT spans that range itself (Mark sits near
+documentary Greek; Hebrews and Luke-Acts much higher). Store the **source
+type** - documentary papyrus, private letter, contract, inscription,
+historiography, philosophical prose - which is a fact about the source. Let
+"low/high" be a grouping the caller selects rather than a score the data
+asserts. Same discipline as reporting attestation without arguing the variant.
+
+Three natural tiers: documentary (papyri, ostraca), NT-adjacent (Apostolic
+Fathers, which sit exactly where the NT does), literary (Josephus, Philo,
+Polybius, Plutarch).
+
+**Dating.** Store `earliest`/`latest` plus the basis, never a scalar year -
+ancient dating is uncertain, contested and sometimes composite, and a year
+column manufactures precision the sources do not have. Return the range with
+every hit. Query semantics need deciding and change results materially: does a
+text dated 50-150 match a window of 1-100 by overlap or by containment?
+Overlap is the better default, stated in the response. Prefer absolute
+from/to over "within N years of the New Testament", because that anchor is
+itself contested.
+
+**The hard problem: lemmatization, and it threatens complete-or-fail directly.**
+The biblical corpus is professionally lemma-tagged. Most extrabiblical Greek is
+not, or carries automatic morphological analysis with several candidate parses
+per token. "Every occurrence of this lemma" is not honestly promisable over a
+corpus whose lemmatization had to be inferred.
+
+This is already solved once, correctly: Swete is surface-only, and a lemma
+search against it returns zero rather than a guess. Apply that precedent -
+lemma-tagged vs surface-only is a per-source property, completeness is claimed
+per-source rather than per-query, and any search spanning both must say which
+portion it could answer completely.
+
+**Consequence worth catching before building.** The words that most need
+extrabiblical evidence are the rare ones - a NT hapax like orthotomeo is
+exactly where a reader reaches for this. But exact-lemma search over a partly
+untagged corpus is *most* likely to return zero precisely there. So the feature
+may not pay off without root/cognate search (orthotomeo, orthotomia, the temno
+compounds), which is a different query than anything the engine does today.
+
+**Open questions:**
+
+1. Did "similar occurrences" mean the same lemma, or the same word family? If
+   the family, cognate search is on the critical path, not a nice-to-have.
+2. Does the web UI expose this at all, or MCP only?
+3. Two DBs means two version stamps. What happens when they disagree?
+
+**Candidate sources, public domain by age (the TEXT - verify the transcription
+separately, which is the recurring trap):**
+
+| Source | Edition | Tier |
+|---|---|---|
+| Apostolic Fathers | Lightfoot 1889-91, Lake 1912-13 | NT-adjacent |
+| Documentary papyri | Duke Databank / papyri.info; Oxyrhynchus vols | documentary |
+| Josephus | Niese 1885-95 | literary |
+| Philo | Cohn-Wendland 1896-1915 | literary |
+| NT apocrypha | Tischendorf 1876; Lipsius-Bonnet 1891-1903 | NT-adjacent |
+| Epictetus | Schenkl | mid |
+| Polybius, Plutarch, Diodorus | various C19 | literary |
+| Moulton & Milligan | 1914-29 | lexicon of papyri usage |
+
+**Licence caution, restated because it catches people every time:** the text
+being public domain by age says nothing about the digital transcription.
+Perseus and Open Greek and Latin are CC BY-SA, which is the same wall that
+parked T43. The question is never "is the text PD" but "whose keystrokes am I
+copying".
+
+---
+
 ## Dependency summary
 
 ```

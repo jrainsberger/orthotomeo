@@ -77,7 +77,7 @@
                       "name": "Can I use this with other AI assistants, like ChatGPT?",
                       "acceptedAnswer": {
                             "@type": "Answer",
-                            "text": "Yes, if your assistant supports remote MCP servers - the connection is a URL, and it is the same URL for every client. orthotomeo implements the protocol; it does not care which assistant is on the other end. Which clients support remote MCP servers changes often enough that it is worth checking your own rather than trusting a list here. If yours does not, there is a plain GET JSON API that any tool can call."
+                            "text": "Yes, if your assistant supports remote MCP servers - the connection is a URL, and it's the same URL for every client. orthotomeo implements the protocol; it doesn't care which assistant is on the other end. Which clients support remote MCP servers changes often enough that it's worth checking your own rather than trusting a list here. If yours doesn't, there's a plain GET JSON API that any tool can call."
                       }
                 },
                 {
@@ -85,7 +85,7 @@
                       "name": "Do I need an account or an API key?",
                       "acceptedAnswer": {
                             "@type": "Answer",
-                            "text": "No. There is no sign-in, no key, no cookies and no analytics - nothing about you is tracked, profiled or shared, and the corpus is public-domain and openly licensed text, so there is nothing to gate. The server keeps ordinary request logs, as any web server does, and the public instance is rate limited per day to keep it available."
+                            "text": "No. There's no sign-in, no key, no cookies and no analytics - nothing about you is tracked, profiled or shared, and the corpus is public-domain and openly licensed text, so there's nothing to gate. The server keeps ordinary request logs, as any web server does, and the public instance is rate limited per day to keep it available."
                       }
                 },
                 {
@@ -93,7 +93,7 @@
                       "name": "What happens if my search matches thousands of verses?",
                       "acceptedAnswer": {
                             "@type": "Answer",
-                            "text": "It is refused, with the exact number it would have returned. It is never quietly trimmed to a sample, because a partial concordance that looks complete is worse than no answer - it is the failure the whole engine exists to prevent. Ask for a count first, then narrow."
+                            "text": "It's refused, with the exact number it would have returned. It's never quietly trimmed to a sample, because a partial concordance that looks complete is worse than no answer - it's the failure the whole engine exists to prevent. Ask for a count first, then narrow."
                       }
                 },
                 {
@@ -109,7 +109,7 @@
                       "name": "Why does the Septuagint sometimes not line up with the English?",
                       "acceptedAnswer": {
                             "@type": "Answer",
-                            "text": "Because in places it is a different text, not the same text renumbered. Greek Jeremiah is shorter than the Hebrew and its chapters run in a different order, so for that stretch orthotomeo asserts no verse-level correspondence at all rather than guessing one. You get an explicit note instead of a confident wrong verse."
+                            "text": "Because in places it's a different text, not the same text renumbered. Greek Jeremiah is shorter than the Hebrew and its chapters run in a different order, so for that stretch orthotomeo asserts no verse-level correspondence at all rather than guessing one. You get an explicit note instead of a confident wrong verse."
                       }
                 },
                 {
@@ -280,7 +280,7 @@
       <div>
         <p class="why-ref">2 Timothy 2:15</p>
         <p class="why-quote">&ldquo;Rightly dividing the word of truth.&rdquo;</p>
-        <p class="why-body">&ldquo;Cutting straight&rdquo; is a charge to handle the text with care and precision. That is why the core operation is complete-or-fail: every occurrence, or an honest error - never a best-effort guess.</p>
+        <p class="why-body">&ldquo;Cutting straight&rdquo; is a charge to handle the text with care and precision. That's why the core operation is complete-or-fail: every occurrence, or an honest error - never a best-effort guess.</p>
       </div>
     </div>
   </section>
@@ -294,7 +294,7 @@
     <div class="we-turn">
       <p class="we-q">&ldquo;Where does <span class="grc">&#7936;&#961;&#952;&#959;&#964;&#959;&#956;&#941;&#969;</span> occur in the New Testament, and what does it mean in context?&rdquo;</p>
       <div class="we-row">
-        <div class="we-a">Exactly one occurrence: <strong>2 Timothy 2:15</strong> - <span class="grc">&#7936;&#961;&#952;&#959;&#964;&#959;&#956;&#959;&#8166;&#957;&#964;&#945; &#964;&#8056;&#957; &#955;&#972;&#947;&#959;&#957; &#964;&#8134;&#962; &#7936;&#955;&#951;&#952;&#949;&#943;&#945;&#962;</span>. A New Testament <em>hapax</em> - it appears nowhere else, so there is no second NT instance to fix its sense against.</div>
+        <div class="we-a">Exactly one occurrence: <strong>2 Timothy 2:15</strong> - <span class="grc">&#7936;&#961;&#952;&#959;&#964;&#959;&#956;&#959;&#8166;&#957;&#964;&#945; &#964;&#8056;&#957; &#955;&#972;&#947;&#959;&#957; &#964;&#8134;&#962; &#7936;&#955;&#951;&#952;&#949;&#943;&#945;&#962;</span>. A New Testament <em>hapax</em> - it appears nowhere else, so there's no second NT instance to fix its sense against.</div>
         <div class="panel-ink">
           <div class="hl">2TI.2.15 &middot; V-PAP-ASM</div>
           <div>attestation: NKO</div>
@@ -335,8 +335,11 @@
     <h2 class="eyebrow">The prompt behind it</h2>
     <p class="we-q lede-narrow">The instructions given to the assistant for the exchange above. Copy it as a starting point for your own study.</p>
     <div class="spacer-18"></div>
-    <div class="prompt-card">
+    <div class="copy-wrap">
+      <button type="button" class="copy-btn" data-copy aria-label="Copy the prompt"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg><span class="copy-label">Copy</span></button>
+    <div class="prompt-card" data-copy-src>
       <span class="lead-cap">You have access to the orthotomeo tools over a real biblical-text corpus.</span> When I ask a scripture question, answer using the concordance method: pull <em>every</em> relevant occurrence - not a remembered sample - and let the unambiguous cases fix the ambiguous ones. Work from what the tools return, not from recall; if a grammatical or lexical claim isn't something you can point to in the returned citations, say so rather than asserting it. This includes when you derive a form yourself (for example, lemmatizing a surface-only edition that carries no lemma field): that's fine to do, but say plainly that you did it, distinct from citations the tool verified directly. Stay strictly with the biblical text itself - no commentaries, no modern theological arguments, no extra-biblical sources unless I ask for them as a separate, clearly marked follow-up. Report manuscript attestation as neutral data - a variant is mine to weigh, not yours to argue. Give me a reference list with brief lexical notes I can take into my own study, not a finished conclusion.
+    </div>
     </div>
   </section>
 
@@ -357,10 +360,20 @@
       </div>
       <div>
         <div class="code-label">Server URL</div>
-        <div class="panel-ink panel-url">https://orthotomeo.app/mcp</div>
+        <div class="copy-wrap"><button type="button" class="copy-btn" data-copy aria-label="Copy the server URL"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg><span class="copy-label">Copy</span></button>
+        <div class="panel-ink panel-url" data-copy-src>https://orthotomeo.app/mcp</div>
+        </div>
         <div class="mcp-code">
           <div class="code-label code-label-spaced">Or, in a config file</div>
-          <div class="panel-ink">{ "mcpServers": {<br>&nbsp;&nbsp;"orthotomeo": {<br>&nbsp;&nbsp;&nbsp;&nbsp;"url": "https://orthotomeo.app/mcp"<br>&nbsp;&nbsp;}<br>} }</div>
+          <div class="copy-wrap"><button type="button" class="copy-btn" data-copy aria-label="Copy the config"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg><span class="copy-label">Copy</span></button>
+          <pre class="panel-ink" data-copy-src>{
+  "mcpServers": {
+    "orthotomeo": {
+      "url": "https://orthotomeo.app/mcp"
+    }
+  }
+}</pre>
+          </div>
         </div>
       </div>
     </div>
@@ -373,17 +386,17 @@
 
       <div class="faq-item">
         <h3>Can I use this with other AI assistants, like ChatGPT?</h3>
-        <p>Yes, if your assistant supports remote MCP servers - the connection is a URL, and it is the same URL for every client. orthotomeo implements the protocol; it does not care which assistant is on the other end. Which clients support remote MCP servers changes often enough that it is worth checking your own rather than trusting a list here. If yours does not, there is a plain GET JSON API that any tool can call.</p>
+        <p>Yes, if your assistant supports remote MCP servers - the connection is a URL, and it's the same URL for every client. orthotomeo implements the protocol; it doesn't care which assistant is on the other end. Which clients support remote MCP servers changes often enough that it's worth checking your own rather than trusting a list here. If yours doesn't, there's a plain GET JSON API that any tool can call.</p>
       </div>
 
       <div class="faq-item">
         <h3>Do I need an account or an API key?</h3>
-        <p>No. There is no sign-in, no key, no cookies and no analytics - nothing about you is tracked, profiled or shared, and the corpus is public-domain and openly licensed text, so there is nothing to gate. The server keeps ordinary request logs, as any web server does, and the public instance is rate limited per day to keep it available.</p>
+        <p>No. There's no sign-in, no key, no cookies and no analytics - nothing about you is tracked, profiled or shared, and the corpus is public-domain and openly licensed text, so there's nothing to gate. The server keeps ordinary request logs, as any web server does, and the public instance is rate limited per day to keep it available.</p>
       </div>
 
       <div class="faq-item">
         <h3>What happens if my search matches thousands of verses?</h3>
-        <p>It is refused, with the exact number it would have returned. It is never quietly trimmed to a sample, because a partial concordance that looks complete is worse than no answer - it is the failure the whole engine exists to prevent. Ask for a count first, then narrow.</p>
+        <p>It's refused, with the exact number it would have returned. It's never quietly trimmed to a sample, because a partial concordance that looks complete is worse than no answer - it's the failure the whole engine exists to prevent. Ask for a count first, then narrow.</p>
       </div>
 
       <div class="faq-item">
@@ -393,7 +406,7 @@
 
       <div class="faq-item">
         <h3>Why does the Septuagint sometimes not line up with the English?</h3>
-        <p>Because in places it is a different text, not the same text renumbered. Greek Jeremiah is shorter than the Hebrew and its chapters run in a different order, so for that stretch orthotomeo asserts no verse-level correspondence at all rather than guessing one. You get an explicit note instead of a confident wrong verse.</p>
+        <p>Because in places it's a different text, not the same text renumbered. Greek Jeremiah is shorter than the Hebrew and its chapters run in a different order, so for that stretch orthotomeo asserts no verse-level correspondence at all rather than guessing one. You get an explicit note instead of a confident wrong verse.</p>
       </div>
 
       <div class="faq-item">
@@ -437,5 +450,6 @@
 
 </div>
 </div>
+<script src="/static/landing.js?v={{ASSETS}}"></script>
 </body>
 </html>

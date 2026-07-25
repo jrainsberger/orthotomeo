@@ -180,6 +180,35 @@ section, .hero, .masthead{padding:72px 80px;border-bottom:1px solid var(--rule)}
 .mcp-code{margin-top:14px}
 .code-label{font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
 
+/* Copy buttons. The wrapper is positioned so the button can sit on the block
+   it copies; it is not absolutely positioned inside the block itself, because
+   .panel-ink is a scroll-free flow container and an absolute child would move
+   with its text. */
+.copy-wrap{position:relative}
+.copy-btn{
+  position:absolute;top:10px;right:10px;z-index:2;
+  display:inline-flex;align-items:center;gap:6px;
+  padding:5px 10px;border-radius:4px;cursor:pointer;
+  font:500 11.5px var(--serif);letter-spacing:.02em;
+  background:var(--paper);color:var(--muted);
+  border:1px solid var(--rule)}
+.copy-btn:hover{color:var(--ink);border-color:var(--faint)}
+.copy-btn.is-copied{color:var(--ok-fg);border-color:var(--ok-fg);background:var(--ok-bg)}
+.copy-btn.is-failed{color:var(--med-fg);border-color:var(--med-fg);background:var(--med-bg)}
+/* On the dark ink panels the button has to read against the ink, not the paper.
+   :has() rather than a sibling combinator, because the button comes BEFORE the
+   panel in source order - it is first so it is reached first by keyboard. */
+.copy-wrap > .copy-btn:has(+ .panel-ink){
+  background:rgba(244,238,225,.10);color:#cfc6b2;border-color:rgba(232,223,201,.28)}
+.copy-wrap > .copy-btn:has(+ .panel-ink):hover{background:rgba(244,238,225,.18);color:#f4eee1}
+
+/* The config snippet is a real <pre> so that what is copied is what is shown -
+   <br> does not survive textContent, so the old markup copied one long line. */
+pre.panel-ink{margin:0;white-space:pre;overflow-x:auto}
+
+/* Leave room for the button so it never lands on the first line of text. */
+.prompt-card{padding-right:104px}
+
 /* questions - hairline-separated rows, same device as the corpus list below,
    so the two reference sections at the foot of the page read as a pair */
 .faq{display:flex;flex-direction:column;border-top:1px solid var(--rule)}

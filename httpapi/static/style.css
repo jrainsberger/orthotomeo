@@ -56,7 +56,11 @@ a:hover { color: var(--rust-dk); text-decoration: underline; }
 }
 
 /* ---- the floating page ---- */
-.stage { position: relative; }
+/* overflow-x:clip because .stage::before below is deliberately 30px wider than
+   the sheet on each side. Below the page's max width the sheet fills the
+   viewport and that overhang becomes horizontal page scroll. clip rather than
+   hidden: hidden would force overflow-y to auto and make .stage a scroller. */
+.stage { position: relative; overflow-x: clip; }
 .stage::before {
   content: "";
   position: absolute; top: 0; bottom: 0; left: 50%;
@@ -270,7 +274,7 @@ td.caveat {
   font-size: 0.85rem; color: var(--muted);
 }
 .source-row .code { font: 700 0.88rem var(--serif); font-style: normal; color: var(--ink); }
-.source-row .path { flex: 1; font: italic 400 0.8rem var(--mono); }
+.source-row .srcname { flex: 1; font: italic 400 0.85rem var(--serif); }
 .source-row a { color: var(--rust); }
 
 .credit { padding: 24px 40px 44px; font-size: 0.82rem; color: var(--faint); }
@@ -279,6 +283,79 @@ td.caveat {
   header, .pills, main { padding-left: 20px; padding-right: 20px; }
   .credit { padding-left: 20px; padding-right: 20px; }
   .header-actions a { display: none; }
+
+  /* One row of modes that scrolls, rather than three rows that wrap. Wrapping
+     pushed the query form below the fold on a phone and made the height of the
+     nav depend on which words happened to be in it. A single strip keeps the
+     form in view and the current mode where it was last time. The partially
+     visible pill at the edge is the affordance, so the scrollbar itself is
+     hidden - it would otherwise sit under the pills at all times. */
+  .pills {
+    flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity;
+    scrollbar-width: none; -ms-overflow-style: none;
+  }
+  .pills::-webkit-scrollbar { display: none; }
+  .pill { flex: none; scroll-snap-align: start; }
+
+  /* ---- results become cards ----
+     Eleven columns do not fit a phone, and the horizontal scroll they needed
+     put the text column - the thing being read - off screen by default, with
+     the header row scrolled away from whatever was under it. As cards, each
+     citation is one block and every value is printed next to its own column
+     name (data-label, set in app.js). */
+  #results { overflow-x: visible; }
+  #results table { border: none; background: none; box-shadow: none; }
+  /* The header row still exists for screen readers; it is only the visual
+     column layout that is gone. */
+  #results thead {
+    position: absolute; width: 1px; height: 1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  #results tbody { display: block; }
+  #results tbody tr {
+    display: block; position: relative;
+    background: #fff var(--grain);
+    border: 1px solid var(--rule); border-radius: 4px;
+    box-shadow: 0 1px 3px rgba(42, 36, 32, 0.06);
+    padding: 12px 14px 10px; margin-bottom: 10px;
+  }
+  #results tbody tr:hover { background: #fff var(--grain); }
+  #results td {
+    /* minmax(0,1fr), not 1fr: a grid track sized 1fr still refuses to go
+       below its content's min-width, so the manuscripts list
+       (NA28+NA27+Tyn+...) - one token with no break opportunity - pushed the
+       card wider than the screen. The explicit 0 minimum lets the track
+       shrink, and overflow-wrap then breaks the token instead. */
+    display: grid; grid-template-columns: 84px minmax(0, 1fr);
+    gap: 10px; align-items: baseline;
+    padding: 3px 0; border-bottom: none;
+    overflow-wrap: anywhere;
+  }
+  #results td::before {
+    content: attr(data-label);
+    font: 600 0.62rem var(--serif); letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted);
+  }
+  /* Every child belongs in the value column, explicitly.
+     Two things go wrong without this. A cell with more than one child - the
+     original-text cell is a word plus its transliteration - would otherwise
+     flow into the next free grid cell, putting the transliteration under the
+     LABEL rather than under its word. And a grid item is blockified, so the
+     confidence badge lost its pill shape and stretched into a full-width bar;
+     justify-self keeps it the width of its own text. */
+  #results td > * { grid-column: 2; justify-self: start; }
+  /* An empty cell would otherwise print its label against nothing. */
+  #results td.is-empty { display: none; }
+  /* The ordinal is a marker, not a field - it sits in the card's corner. */
+  #results td.ordinal {
+    display: block; position: absolute; top: 10px; right: 12px;
+    width: auto; padding: 0;
+  }
+  /* Cells that span the row carry no label and take the full width. */
+  #results td.rowact-cell { display: block; padding-top: 8px; }
+  #results td.caveat, #results tr.prov-row td { display: block; }
+  #results .prov { flex-direction: column; }
+  #results .prov-mdwrap { min-width: 0; }
 }
 
 /* ---- print: the page becomes a page ---- */

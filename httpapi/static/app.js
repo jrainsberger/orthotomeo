@@ -675,9 +675,13 @@ function provenanceRow(c, src, colspan) {
   return el("tr", { class: "prov-row" }, [
     el("td", { colspan: String(colspan) }, [
       el("div", { class: "prov" }, [
-        field("Source", [c.edition, src && src.attribution].filter(Boolean).join(" · ")),
+        // Edition name, not code, and no source path: the path
+        // ("bible-text/KJV/KJV.json") names a file in the corpus checkout that
+        // produced the database, which nobody using the hosted tool or an MCP
+        // client has. Locator is the part that travels - it addresses the row
+        // inside the source, and stays meaningful wherever the reader is.
+        field("Source", [(src && src.name) || c.edition, src && src.attribution].filter(Boolean).join(" · ")),
         field("Locator", c.locator),
-        field("File", src && src.file),
         field("License", src && src.license),
         el("div", { class: "prov-mdwrap" }, [
           el("div", { class: "prov-k", text: "Copy as Markdown" }),
@@ -714,6 +718,28 @@ function rowActions(c, src, tbody, colspan) {
   wrap.appendChild(infoBtn);
   return wrap;
 }
+
+// labelCells stamps each cell with the column it belongs to.
+//
+// Below 900px the results table becomes one card per row (style.css), because
+// eleven columns do not fit a phone and a header row scrolled off to the left
+// labels nothing. In that layout the header text has to travel with the value,
+// so it is carried per-cell as data-label and printed by a ::before.
+//
+// Cells that carry no label (the row ordinal, the actions button) and cells
+// with nothing in them are marked instead of labelled: an empty "lemma: -" is
+// noise on a phone, where vertical space is the scarce thing.
+function labelCells(row, labels) {
+  Array.from(row.children).forEach((td, i) => {
+    if (labels[i]) td.setAttribute("data-label", labels[i]);
+    if (!td.textContent.trim() && !td.firstElementChild) td.classList.add("is-empty");
+  });
+  return row;
+}
+
+const CITATION_LABELS = ["", "ref", "edition", "text", "lemma", "dstrong",
+  "grammar", "type", "manuscripts", "confidence", ""];
+const WORD_LABELS = ["", "text", "lemma", "dstrong", "gloss", "grammar", "confidence"];
 
 function renderCitations(cs, sources) {
   if (cs.length === 0) {
@@ -754,6 +780,7 @@ function renderCitations(cs, sources) {
       el("td", {}, [confidenceBadge(c.confidence, c.caveat)]),
       el("td", { class: "rowact-cell" }, [rowActions(c, src, tbody, COLSPAN)]),
     ]);
+    labelCells(row, CITATION_LABELS);
     tbody.appendChild(row);
     if (c.caveat) {
       const cav = el("tr", {}, [el("td", { colspan: String(COLSPAN), class: "caveat", text: c.caveat })]);
@@ -827,6 +854,7 @@ function renderWords(words) {
       grammarCell(w.grammar),
       el("td", {}, [confidenceBadge(w.confidence, w.caveat)]),
     ]);
+    labelCells(row, WORD_LABELS);
     tbody.appendChild(row);
     if (w.caveat) {
       const cav = el("tr", {}, [el("td", { colspan: "7", class: "caveat", text: w.caveat })]);
@@ -953,7 +981,7 @@ function renderSources(sources) {
     const s = sources[code];
     const row = el("div", { class: "source-row" }, [
       el("span", { class: "code", text: code }),
-      el("span", { class: "path", text: s.file }),
+      el("span", { class: "srcname", text: s.name || code }),
     ]);
     if (s.homepage_url) {
       row.appendChild(el("a", { href: s.homepage_url, target: "_blank", rel: "noopener", text: "source" }));

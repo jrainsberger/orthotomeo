@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
-<title>orthotomeo - a cited, complete-or-fail scripture-study engine</title>
-<meta name="description" content="Look up any word in the Greek New Testament, Hebrew Old Testament, or Septuagint and see every place it occurs - the original text, its grammar, and the manuscripts behind it, each cited to the exact line in a real source file.">
+<title>orthotomeo - a cited scripture corpus for AI-assisted study</title>
+<meta name="description" content="Greek New Testament, Hebrew Old Testament and Septuagint, fully cited. Connect it to Claude over MCP so an assistant retrieves the text instead of recalling it.">
 <link rel="canonical" href="https://orthotomeo.app/">
 <meta name="theme-color" content="#f4eee1">
 
@@ -13,22 +13,118 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="orthotomeo">
 <meta property="og:url" content="https://orthotomeo.app/">
-<meta property="og:title" content="orthotomeo - a cited, complete-or-fail scripture-study engine">
-<meta property="og:description" content="See every place a word occurs in the Greek, Hebrew, or Septuagint scriptures - cited to the source line, complete or it fails, never summarized by a model.">
+<meta property="og:title" content="orthotomeo - a cited scripture corpus for AI-assisted study">
+<meta property="og:description" content="Every occurrence of a word in the Greek, Hebrew or Septuagint scriptures, cited to its edition and its manuscripts. Use it in the browser, or connect it to Claude so the answers are retrieved, never remembered.">
 <meta property="og:image" content="https://orthotomeo.app/static/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Greek word logos with its Strong's number, grammar, manuscript attestation, and source locator - one of its 332 occurrences in the Greek New Testament.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="orthotomeo - a cited, complete-or-fail scripture-study engine">
-<meta name="twitter:description" content="See every place a word occurs in the Greek, Hebrew, or Septuagint scriptures - cited to the source line, complete or it fails, never summarized by a model.">
+<meta name="twitter:title" content="orthotomeo - a cited scripture corpus for AI-assisted study">
+<meta name="twitter:description" content="Every occurrence of a word in the Greek, Hebrew or Septuagint scriptures, cited to its edition and its manuscripts. Use it in the browser, or connect it to Claude so the answers are retrieved, never remembered.">
 <meta name="twitter:image" content="https://orthotomeo.app/static/og-image.png">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Noto+Serif+Hebrew:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
-<link rel="stylesheet" href="/static/landing.css?v={{VERSION}}">
+<link rel="stylesheet" href="/static/landing.css?v={{ASSETS}}">
+
+<!-- Structured data. A data block, not code: browsers never execute
+     application/ld+json, and crawlers read it out of the HTML source, so the
+     CSP's script-src does not come into it. Kept to what is verifiable from
+     the page itself - no ratings, no counts, no claims that would need
+     maintaining. -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://orthotomeo.app/#website",
+      "url": "https://orthotomeo.app/",
+      "name": "orthotomeo",
+      "description": "A scripture-study engine over a cited biblical corpus.",
+      "inLanguage": "en"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://orthotomeo.app/#app",
+      "name": "orthotomeo",
+      "url": "https://orthotomeo.app/",
+      "applicationCategory": "ReferenceApplication",
+      "operatingSystem": "Any (web, CLI, desktop)",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "license": "https://opensource.org/licenses/MIT",
+      "description": "Greek New Testament, Hebrew Old Testament and Septuagint, fully cited. Connect it to Claude over MCP so an assistant retrieves the text instead of recalling it. Every result is complete or it is an explicit error.",
+      "author": { "@type": "Person", "name": "Justin Rainsberger" },
+      "codeRepository": "https://github.com/jrainsberger/orthotomeo",
+      "featureList": [
+        "MCP server for AI assistants (Model Context Protocol)",
+        "Complete-or-fail concordance over the Greek New Testament, Hebrew Old Testament and Septuagint",
+        "Morphology, lemma and Strong's lookup with manuscript attestation",
+        "Read-only GET JSON API",
+        "Every result cited to its edition and source locator"
+      ]
+    },
+    {
+          "@type": "FAQPage",
+          "@id": "https://orthotomeo.app/#faq",
+          "mainEntity": [
+                {
+                      "@type": "Question",
+                      "name": "Can I use this with other AI assistants, like ChatGPT?",
+                      "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Yes, if your assistant supports remote MCP servers - the connection is a URL, and it's the same URL for every client. orthotomeo implements the protocol; it doesn't care which assistant is on the other end. Which clients support remote MCP servers changes often enough that it's worth checking your own rather than trusting a list here. If yours doesn't, there's a plain GET JSON API that any tool can call."
+                      }
+                },
+                {
+                      "@type": "Question",
+                      "name": "Do I need an account or an API key?",
+                      "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "No. There's no sign-in, no key, no cookies and no analytics - nothing about you is tracked, profiled or shared, and the corpus is public-domain and openly licensed text, so there's nothing to gate. The server keeps ordinary request logs, as any web server does, and the public instance is rate limited per day to keep it available."
+                      }
+                },
+                {
+                      "@type": "Question",
+                      "name": "What happens if my search matches thousands of verses?",
+                      "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "It's refused, with the exact number it would have returned. It's never quietly trimmed to a sample, because a partial concordance that looks complete is worse than no answer - it's the failure the whole engine exists to prevent. Ask for a count first, then narrow."
+                      }
+                },
+                {
+                      "@type": "Question",
+                      "name": "Does it interpret the text, or take a position?",
+                      "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "No. It returns words, grammar, manuscript attestation and where things occur. Textual variants are reported as data for you to weigh, not argued for or against. The reasoning stays yours; the engine's job is to make sure it rests on what the text actually says."
+                      }
+                },
+                {
+                      "@type": "Question",
+                      "name": "Why does the Septuagint sometimes not line up with the English?",
+                      "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Because in places it's a different text, not the same text renumbered. Greek Jeremiah is shorter than the Hebrew and its chapters run in a different order, so for that stretch orthotomeo asserts no verse-level correspondence at all rather than guessing one. You get an explicit note instead of a confident wrong verse."
+                      }
+                },
+                {
+                      "@type": "Question",
+                      "name": "Can I run it myself, or offline?",
+                      "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Yes. The engine is MIT licensed and the source is on GitHub, with command-line and desktop builds besides the web tool. The corpus editions keep their own licences, which are listed below."
+                      }
+                }
+          ]
+    }
+  ]
+}
+</script>
 </head>
 <body>
 
@@ -37,9 +133,9 @@
 <svg class="svg-defs" aria-hidden="true">
   <!-- page-float shadow: coarse grain, wide spread -->
   <filter id="grain-shadow" x="-30%" y="-20%" width="160%" height="170%" color-interpolation-filters="sRGB">
-    <feGaussianBlur in="SourceAlpha" stdDeviation="20" result="blur"/>
+    <feGaussianBlur in="SourceAlpha" stdDeviation="50" result="blur"/>
     <feOffset in="blur" dx="0" dy="16" result="off"/>
-    <feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="1" seed="4" result="n"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="1" seed="4" result="n"/>
     <feColorMatrix in="n" type="matrix"
       values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 6 -2.6" result="grain"/>
     <feComposite in="off" in2="grain" operator="in" result="gs"/>
@@ -48,9 +144,9 @@
   </filter>
   <!-- ink-panel shadow: softer/more diffuse, fades vertically via a gradient source -->
   <filter id="grain-shadow-soft" x="-40%" y="-30%" width="180%" height="220%" color-interpolation-filters="sRGB">
-    <feGaussianBlur in="SourceAlpha" stdDeviation="10" result="blur"/>
+    <feGaussianBlur in="SourceAlpha" stdDeviation="20" result="blur"/>
     <feOffset in="blur" dx="0" dy="8" result="off"/>
-    <feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="1" seed="9" result="n"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="1" seed="9" result="n"/>
     <feColorMatrix in="n" type="matrix"
       values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 5 -2.1" result="grain"/>
     <feComposite in="off" in2="grain" operator="in" result="gs"/>
@@ -59,11 +155,13 @@
   </filter>
 </svg>
 
+<a class="skip-link" href="#main">Skip to content</a>
+
 <div class="stage">
 <div class="page">
 
   <!-- masthead -->
-  <div class="masthead">
+  <header class="masthead">
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 96 96" aria-hidden="true">
         <circle cx="48" cy="48" r="47" fill="#FBF9F3" stroke="#D6D0C0" stroke-width="1"></circle>
@@ -77,11 +175,27 @@
     <nav class="nav">
       <a href="/app/">App</a>
       <a href="/docs">API</a>
+      <a href="#faq">Questions</a>
       <a href="#corpus">Corpus</a>
-      <a href="#mcp">Connect</a>
+      <a href="#mcp">MCP</a>
       <a href="https://github.com/jrainsberger/orthotomeo">GitHub</a>
     </nav>
-  </div>
+    <details class="mnav">
+      <summary aria-label="Menu">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+      </summary>
+      <nav class="mnav-links">
+        <a href="/app/">App</a>
+        <a href="/docs">API</a>
+        <a href="#faq">Questions</a>
+      <a href="#corpus">Corpus</a>
+        <a href="#mcp">MCP</a>
+        <a href="https://github.com/jrainsberger/orthotomeo">GitHub</a>
+      </nav>
+    </details>
+  </header>
+
+  <main id="main">
 
   <!-- hero -->
   <div class="hero">
@@ -90,7 +204,8 @@
       <h1>&ldquo;Cutting straight the word of truth.&rdquo;</h1>
       <p class="attrib">- 2 Timothy 2:15</p>
       <p class="lede-strong">A scripture-study engine, cited down to the row.</p>
-      <p class="lede">Look up any word in the Greek New Testament, Hebrew Old Testament, or Septuagint and see every place it occurs - the original text, its grammar, and the manuscripts behind it, each traced to the exact line in a real source file. Nothing summarized, nothing paraphrased, nothing invented.</p>
+      <p class="lede">Look up any word in the Greek New Testament, Hebrew Old Testament, or Septuagint and see every place it occurs - the original text, its grammar, and the manuscripts behind it, each traced to the exact line in a real source file.</p>
+      <p class="lede">Use it here, or connect it to an AI assistant over MCP - so what it tells you about the text is <em>retrieved from the corpus</em>, not recalled from training. Nothing summarized, nothing paraphrased, nothing invented.</p>
       <div class="cta-row">
         <a class="btn btn-primary" href="#mcp">Use it inside Claude</a>
         <a class="btn btn-dark" href="/app/">Try the web tool</a>
@@ -101,7 +216,7 @@
 
   <!-- ways to study -->
   <section>
-    <div class="eyebrow">Ways to study</div>
+    <h2 class="eyebrow">Ways to study</h2>
     <div class="ways-grid">
       <div class="way">
         <div class="way-head">
@@ -135,17 +250,22 @@
   </section>
 
   <!-- trust triad -->
-  <div class="triad-wrap">
+  <section class="triad-wrap" aria-labelledby="triad-heading">
+    <!-- The three pillars are their own region but carry no visible title, so
+         the outline ran h3-h3-h3 with nothing naming what they belong to. The
+         heading is hidden rather than dropped: it is what tells a screen
+         reader where this group starts and what it is. -->
+    <h2 id="triad-heading" class="visually-hidden">What you can rely on</h2>
     <div class="triad">
       <div class="pillar"><h3>Traceable</h3><p>Every citation points back to a real line in a real source file. You can always check the receipt.</p></div>
       <div class="pillar"><h3>Complete, or it says so</h3><p>A search returns every match, or it tells you it couldn't - it never trims the list to look tidy.</p></div>
       <div class="pillar"><h3>It shows, never argues</h3><p>The engine hands you the words and where they occur. It never spins a position or tells you what to conclude - that stays your work.</p></div>
     </div>
-  </div>
+  </section>
 
   <!-- why -->
   <section id="why" class="tint">
-    <div class="eyebrow">Why it's built this way</div>
+    <h2 class="eyebrow">Why it's built this way</h2>
     <div class="why-grid">
       <div>
         <p class="why-ref">Romans 3:4</p>
@@ -160,21 +280,21 @@
       <div>
         <p class="why-ref">2 Timothy 2:15</p>
         <p class="why-quote">&ldquo;Rightly dividing the word of truth.&rdquo;</p>
-        <p class="why-body">&ldquo;Cutting straight&rdquo; is a charge to handle the text with care and precision. That is why the core operation is complete-or-fail: every occurrence, or an honest error - never a best-effort guess.</p>
+        <p class="why-body">&ldquo;Cutting straight&rdquo; is a charge to handle the text with care and precision. That's why the core operation is complete-or-fail: every occurrence, or an honest error - never a best-effort guess.</p>
       </div>
     </div>
   </section>
 
   <!-- worked example -->
   <section>
-    <div class="eyebrow">A worked example</div>
+    <h2 class="eyebrow">A worked example</h2>
     <p class="we-q lede-narrow">A real exchange with an AI assistant connected to orthotomeo. Every claim it makes traces to a tool result; where it reasons past the data, it says so out loud.</p>
     <div class="spacer-16"></div>
 
     <div class="we-turn">
       <p class="we-q">&ldquo;Where does <span class="grc">&#7936;&#961;&#952;&#959;&#964;&#959;&#956;&#941;&#969;</span> occur in the New Testament, and what does it mean in context?&rdquo;</p>
       <div class="we-row">
-        <div class="we-a">Exactly one occurrence: <strong>2 Timothy 2:15</strong> - <span class="grc">&#7936;&#961;&#952;&#959;&#964;&#959;&#956;&#959;&#8166;&#957;&#964;&#945; &#964;&#8056;&#957; &#955;&#972;&#947;&#959;&#957; &#964;&#8134;&#962; &#7936;&#955;&#951;&#952;&#949;&#943;&#945;&#962;</span>. A New Testament <em>hapax</em> - it appears nowhere else, so there is no second NT instance to fix its sense against.</div>
+        <div class="we-a">Exactly one occurrence: <strong>2 Timothy 2:15</strong> - <span class="grc">&#7936;&#961;&#952;&#959;&#964;&#959;&#956;&#959;&#8166;&#957;&#964;&#945; &#964;&#8056;&#957; &#955;&#972;&#947;&#959;&#957; &#964;&#8134;&#962; &#7936;&#955;&#951;&#952;&#949;&#943;&#945;&#962;</span>. A New Testament <em>hapax</em> - it appears nowhere else, so there's no second NT instance to fix its sense against.</div>
         <div class="panel-ink">
           <div class="hl">2TI.2.15 &middot; V-PAP-ASM</div>
           <div>attestation: NKO</div>
@@ -212,17 +332,20 @@
 
   <!-- sample prompt -->
   <section class="tint">
-    <div class="eyebrow">The prompt behind it</div>
+    <h2 class="eyebrow">The prompt behind it</h2>
     <p class="we-q lede-narrow">The instructions given to the assistant for the exchange above. Copy it as a starting point for your own study.</p>
     <div class="spacer-18"></div>
-    <div class="prompt-card">
+    <div class="copy-wrap">
+      <button type="button" class="copy-btn" data-copy aria-label="Copy the prompt"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg><span class="copy-label">Copy</span></button>
+    <div class="prompt-card" data-copy-src>
       <span class="lead-cap">You have access to the orthotomeo tools over a real biblical-text corpus.</span> When I ask a scripture question, answer using the concordance method: pull <em>every</em> relevant occurrence - not a remembered sample - and let the unambiguous cases fix the ambiguous ones. Work from what the tools return, not from recall; if a grammatical or lexical claim isn't something you can point to in the returned citations, say so rather than asserting it. This includes when you derive a form yourself (for example, lemmatizing a surface-only edition that carries no lemma field): that's fine to do, but say plainly that you did it, distinct from citations the tool verified directly. Stay strictly with the biblical text itself - no commentaries, no modern theological arguments, no extra-biblical sources unless I ask for them as a separate, clearly marked follow-up. Report manuscript attestation as neutral data - a variant is mine to weigh, not yours to argue. Give me a reference list with brief lexical notes I can take into my own study, not a finished conclusion.
+    </div>
     </div>
   </section>
 
   <!-- connect via mcp -->
   <section id="mcp">
-    <div class="eyebrow">Use it inside Claude</div>
+    <h2 class="eyebrow">Use it inside Claude &middot; MCP</h2>
     <div class="mcp-steps">
       <div>
         <h3>What this is</h3>
@@ -233,35 +356,86 @@
           <li>Paste the URL on the right and save.</li>
           <li>Ask away - <em>&ldquo;find every place <span class="grc">&#7936;&#947;&#940;&#960;&#951;</span> occurs in the New Testament.&rdquo;</em></li>
         </ol>
-        <p class="mcp-note">Custom connectors need a paid AI plan; the free ChatGPT tier can't add them yet. No account, sign-in, or data collection on orthotomeo's side - it's read-only and public.</p>
+        <p class="mcp-note">Some AI assistants require a paid subscription to connect to MCP. No account, sign-in, cookies or tracking on orthotomeo's side - it's read-only and public.</p>
       </div>
       <div>
         <div class="code-label">Server URL</div>
-        <div class="panel-ink panel-url">https://orthotomeo.app/mcp</div>
+        <div class="copy-wrap"><button type="button" class="copy-btn" data-copy aria-label="Copy the server URL"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg><span class="copy-label">Copy</span></button>
+        <div class="panel-ink panel-url" data-copy-src>https://orthotomeo.app/mcp</div>
+        </div>
         <div class="mcp-code">
           <div class="code-label code-label-spaced">Or, in a config file</div>
-          <div class="panel-ink">{ "mcpServers": {<br>&nbsp;&nbsp;"orthotomeo": {<br>&nbsp;&nbsp;&nbsp;&nbsp;"url": "https://orthotomeo.app/mcp"<br>&nbsp;&nbsp;}<br>} }</div>
+          <div class="copy-wrap"><button type="button" class="copy-btn" data-copy aria-label="Copy the config"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg><span class="copy-label">Copy</span></button>
+          <div class="panel-ink"><pre data-copy-src>{
+  "mcpServers": {
+    "orthotomeo": {
+      "url": "https://orthotomeo.app/mcp"
+    }
+  }
+}</pre></div>
+          </div>
         </div>
       </div>
     </div>
   </section>
 
+  <!-- questions -->
+  <section id="faq">
+    <h2 class="eyebrow">Questions</h2>
+    <div class="faq">
+
+      <div class="faq-item">
+        <h3>Can I use this with other AI assistants, like ChatGPT?</h3>
+        <p>Yes, if your assistant supports remote MCP servers - the connection is a URL, and it's the same URL for every client. orthotomeo implements the protocol; it doesn't care which assistant is on the other end. Which clients support remote MCP servers changes often enough that it's worth checking your own rather than trusting a list here. If yours doesn't, there's a plain GET JSON API that any tool can call.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>Do I need an account or an API key?</h3>
+        <p>No. There's no sign-in, no key, no cookies and no analytics - nothing about you is tracked, profiled or shared, and the corpus is public-domain and openly licensed text, so there's nothing to gate. The server keeps ordinary request logs, as any web server does, and the public instance is rate limited per day to keep it available.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>What happens if my search matches thousands of verses?</h3>
+        <p>It's refused, with the exact number it would have returned. It's never quietly trimmed to a sample, because a partial concordance that looks complete is worse than no answer - it's the failure the whole engine exists to prevent. Ask for a count first, then narrow.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>Does it interpret the text, or take a position?</h3>
+        <p>No. It returns words, grammar, manuscript attestation and where things occur. Textual variants are reported as data for you to weigh, not argued for or against. The reasoning stays yours; the engine's job is to make sure it rests on what the text actually says.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>Why does the Septuagint sometimes not line up with the English?</h3>
+        <p>Because in places it's a different text, not the same text renumbered. Greek Jeremiah is shorter than the Hebrew and its chapters run in a different order, so for that stretch orthotomeo asserts no verse-level correspondence at all rather than guessing one. You get an explicit note instead of a confident wrong verse.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>Can I run it myself, or offline?</h3>
+        <p>Yes. The engine is MIT licensed and the source is on GitHub, with command-line and desktop builds besides the web tool. The corpus editions keep their own licences, which are listed below.</p>
+      </div>
+
+    </div>
+  </section>
+
   <!-- corpus -->
   <section id="corpus" class="tint">
-    <div class="eyebrow">The corpus</div>
+    <h2 class="eyebrow">The corpus</h2>
     <div class="corpus-list">
       <div class="corpus-row"><span>TAGNT - Translators Amalgamated Greek New Testament</span><span class="lic">CC BY 4.0 &middot; STEPBible / Tyndale House</span></div>
       <div class="corpus-row"><span>TAHOT - Translators Amalgamated Hebrew Old Testament</span><span class="lic">CC BY 4.0 &middot; STEPBible / Tyndale House</span></div>
       <div class="corpus-row"><span>TBESG / TBESH - Strong's lexicons (Greek / Hebrew)</span><span class="lic">CC BY 4.0 &middot; STEPBible</span></div>
       <div class="corpus-row"><span>Swete's Septuagint</span><span class="lic">Public Domain &middot; archive.org</span></div>
       <div class="corpus-row"><span>OSS-LXX-lemma - Open Scriptures LXX lemma index</span><span class="lic">CC BY 4.0 &middot; Open Scriptures</span></div>
+      <div class="corpus-row"><span>BSB - Berean Standard Bible</span><span class="lic">Public Domain &middot; Bible Hub</span></div>
       <div class="corpus-row"><span>KJV / ASV / WEB / Brenton</span><span class="lic">Public Domain</span></div>
       <div class="corpus-row"><span>OpenBible cross-references</span><span class="lic">CC BY 4.0 &middot; OpenBible.info</span></div>
     </div>
   </section>
 
+  </main>
+
   <!-- footer -->
-  <div class="foot">
+  <footer class="foot">
     <div class="foot-contact">
       <span class="foot-name">A personal project by Justin Rainsberger</span>
       <a href="mailto:justin.rainsberger@gmail.com">Email</a>
@@ -271,10 +445,11 @@
     </div>
     <div class="foot-meta">
       <span>orthotomeo {{VERSION}} &middot; MIT License &middot; corpus editions keep their own licenses</span>
-          </div>
-  </div>
+    </div>
+  </footer>
 
 </div>
 </div>
+<script src="/static/landing.js?v={{ASSETS}}"></script>
 </body>
 </html>

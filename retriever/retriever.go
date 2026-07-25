@@ -107,6 +107,12 @@ type Citation struct {
 // per-line Markdown output, for the same reason SourceFile was moved out in
 // T31: it's identical across every row of a single-corpus result.
 type SourceInfo struct {
+	// Name is the edition's own title ("King James Version (1769)"). The
+	// code alone is jargon and the path is an implementation detail of this
+	// build; a reader deciding whether to trust a citation wants the name of
+	// the edition it came from. File stays - it is the receipt, and the
+	// provenance drawer still shows it.
+	Name        string `json:"name"`
 	File        string `json:"file"`
 	License     string `json:"license"`
 	Attribution string `json:"attribution,omitempty"`
@@ -142,7 +148,7 @@ func SourcesFor(citations []Citation) (map[string]SourceInfo, error) {
 		if !ok {
 			return nil, fmt.Errorf("SourcesFor: edition %q has no sources.json entry", c.Edition)
 		}
-		out[c.Edition] = SourceInfo{File: s.SourceFile, License: s.License, Attribution: s.Attribution, HomepageURL: s.HomepageURL}
+		out[c.Edition] = SourceInfo{Name: s.FullName, File: s.SourceFile, License: s.License, Attribution: s.Attribution, HomepageURL: s.HomepageURL}
 	}
 	return out, nil
 }

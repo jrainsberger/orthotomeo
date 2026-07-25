@@ -46,9 +46,10 @@ func New(e *engine.Engine) *Server {
 // registerAPIRoutes adds every JSON endpoint (no UI routes) plus the crawler
 // policy to mux - the part Handler and APIHandler both need, factored out so
 // the two can never drift apart on which routes exist. robots.txt lives here
-// rather than beside the UI routes precisely because the public deployment
-// serves APIHandler: registering it with the UI would have left the one
-// surface that is actually crawled without a policy.
+// rather than beside the UI routes so that BOTH surfaces carry a policy. The
+// public deployment serves Handler today, but a UI-less deployment is still
+// reachable and still gets crawled, and the query endpoints it exposes are
+// the ones most worth keeping crawlers out of.
 func (s *Server) registerAPIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /robots.txt", handleRobots)
 	mux.HandleFunc("GET /verse", s.handleVerse)
@@ -78,6 +79,11 @@ func (s *Server) Handler() http.Handler {
 	s.registerAPIRoutes(mux)
 	mux.Handle("GET /static/", cacheStatic(http.StripPrefix("/static/", http.FileServerFS(staticFS))))
 	mux.HandleFunc("GET /favicon.ico", handleFavicon)
+	// Sitemap and llms.txt describe the reading pages, so they belong with the
+	// UI rather than in registerAPIRoutes: a deployment that serves only the
+	// JSON API would otherwise advertise a sitemap of pages it does not have.
+	mux.HandleFunc("GET /sitemap.xml", handleSitemap)
+	mux.HandleFunc("GET /llms.txt", handleLLMs)
 	mux.HandleFunc("GET /{$}", handleLanding)
 	mux.HandleFunc("GET /app/{$}", handleIndex)
 	mux.HandleFunc("GET /docs", handleDocs)

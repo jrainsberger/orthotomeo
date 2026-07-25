@@ -435,13 +435,11 @@ func TestLandingSocialCardResolves(t *testing.T) {
 	}
 }
 
-// TestAssetURLsAreVersioned guards the cache-buster. The embedded assets are
-// served with a one-hour max-age and filenames that are not content-hashed,
-// so without a version in the URL a returning visitor keeps the previous
-// release's CSS and JS for up to an hour after a deploy - which after a
-// redesign means a broken-looking page they cannot diagnose or fix. This was
-// hit for real: a stylesheet change appeared to have no effect because the
-// browser never re-fetched it.
+// TestAssetURLsAreVersioned guards the weaker half of the cache-buster: that
+// every .css/.js reference carries a ?v= at all. What that key IS - a content
+// fingerprint, not the release version - is asserted by
+// TestAssetURLsAreContentFingerprinted below, which subsumes this one. Kept
+// as the cheap structural check; fold it in if it ever gets in the way.
 func TestAssetURLsAreVersioned(t *testing.T) {
 	ts := newTestServer(t)
 	for _, path := range []string{"/", "/app/", "/docs"} {
@@ -540,12 +538,12 @@ func TestFaviconIcoServed(t *testing.T) {
 	}
 }
 
-// TestRobotsTxtDeniesAllCrawlers is the regression test for the live gap
+// TestRobotsTxtPolicy is the regression test for the live gap
 // (GET /robots.txt 404, seen in Cloud Logging). It has to hold on BOTH
 // handlers: the public deployment serves APIHandler, which is exactly the
 // surface crawlers reach, so covering only the UI Handler would test the one
 // case that does not matter.
-func TestRobotsTxtDeniesAllCrawlers(t *testing.T) {
+func TestRobotsTxtPolicy(t *testing.T) {
 	cases := []struct {
 		name   string
 		server func(*testing.T) *httptest.Server
@@ -571,10 +569,293 @@ func TestRobotsTxtDeniesAllCrawlers(t *testing.T) {
 			if err != nil {
 				t.Fatalf("read body: %v", err)
 			}
-			if got := string(body); !strings.Contains(got, "User-agent: *") || !strings.Contains(got, "Disallow: /") {
-				t.Errorf("robots.txt = %q, want a deny-all policy", got)
+			assertRobotsPolicy(t, string(body))
+		})
+	}
+}
+
+// TestAssetURLsAreContentFingerprinted guards the cache-busting scheme.
+//
+// This is a regression test for a bug that landed twice in one day: asset URLs
+// were keyed on the release version, which does not move while the CSS is
+// being edited, so the browser kept serving the previous stylesheet against
+// freshly changed markup. Nothing looks wrong server-side, which is what makes
+// it expensive - the second occurrence presented as a mobile menu appearing on
+// desktop with a disclosure triangle, because new <details> markup met CSS
+// that had never heard of it.
+//
+// Two properties matter and both are asserted: every asset URL carries a
+// fingerprint, and that fingerprint is NOT the version (which is what made the
+// old scheme silently wrong within a release).
+func TestAssetURLsAreContentFingerprinted(t *testing.T) {
+	assetRe := regexp.MustCompile(`(?:href|src)="(/static/[^"?]+)\?v=([^"]*)"`)
+	for _, page := range []string{"/", "/app/", "/docs"} {
+		t.Run(page, func(t *testing.T) {
+			ts := newTestServer(t)
+			res, err := http.Get(ts.URL + page)
+			if err != nil {
+				t.Fatalf("GET %s: %v", page, err)
+			}
+			defer res.Body.Close()
+			body, err := io.ReadAll(res.Body)
+			if err != nil {
+				t.Fatalf("read %s: %v", page, err)
+			}
+			html := string(body)
+			if strings.Contains(html, "{{") {
+				t.Errorf("%s served with an unsubstituted placeholder", page)
+			}
+
+			matches := assetRe.FindAllStringSubmatch(html, -1)
+			if len(matches) == 0 {
+				t.Fatalf("%s references no versioned /static/ asset", page)
+			}
+			for _, m := range matches {
+				assetPath, key := m[1], m[2]
+				if key == version.Version {
+					t.Errorf("%s is keyed on the version - it will not change when the file does", assetPath)
+				}
+				if len(key) != 12 {
+					t.Errorf("%s?v=%q is not a 12-char fingerprint", assetPath, key)
+				}
+				// The URL in the page must actually resolve, or the
+				// cache-busting is busting the asset itself.
+				ares, err := http.Get(ts.URL + assetPath + "?v=" + key)
+				if err != nil {
+					t.Fatalf("GET %s: %v", assetPath, err)
+				}
+				ares.Body.Close()
+				if ares.StatusCode != http.StatusOK {
+					t.Errorf("%s = %d, want 200", assetPath, ares.StatusCode)
+				}
 			}
 		})
+	}
+}
+
+// TestSitemapAgreesWithRobots is the guard that matters for these two files.
+//
+// They are separate constants describing the same policy, so they can disagree
+// - and the disagreement is silent. A sitemap that advertises a path
+// robots.txt disallows is a contradiction a crawler resolves by trusting
+// neither file, which is worse than having shipped no sitemap at all. /app/ is
+// the live example: it is in the nav, it is a real page, and it must NOT be in
+// the sitemap because it renders nothing without JavaScript and robots.txt
+// excludes it for that reason.
+func TestSitemapAgreesWithRobots(t *testing.T) {
+	ts := newTestServer(t)
+
+	get := func(path string) string {
+		t.Helper()
+		res, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", path, res.StatusCode)
+		}
+		b, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		return string(b)
+	}
+
+	sitemap, robots := get("/sitemap.xml"), get("/robots.txt")
+
+	var denied []string
+	for _, line := range strings.Split(robots, "\n") {
+		if rule, ok := strings.CutPrefix(strings.TrimSpace(line), "Disallow:"); ok {
+			if r := strings.TrimSpace(rule); r != "" {
+				denied = append(denied, r)
+			}
+		}
+	}
+
+	locs := regexp.MustCompile(`<loc>([^<]+)</loc>`).FindAllStringSubmatch(sitemap, -1)
+	if len(locs) == 0 {
+		t.Fatal("sitemap lists no URLs")
+	}
+	for _, m := range locs {
+		loc := m[1]
+		u, err := url.Parse(loc)
+		if err != nil {
+			t.Errorf("sitemap <loc>%s</loc> is not a URL: %v", loc, err)
+			continue
+		}
+		// Absolute URLs are required by the sitemap protocol; a relative one
+		// is silently dropped by crawlers.
+		if u.Scheme == "" || u.Host == "" {
+			t.Errorf("sitemap <loc>%s</loc> is not absolute", loc)
+		}
+		for _, rule := range denied {
+			if strings.HasPrefix(u.Path, rule) {
+				t.Errorf("sitemap advertises %s but robots.txt disallows %s - a crawler trusts neither file", loc, rule)
+			}
+		}
+	}
+
+	// The other half: robots.txt has to say where the sitemap is, or nothing
+	// finds it except by guessing the conventional path.
+	if !strings.Contains(robots, "Sitemap:") {
+		t.Error("robots.txt does not point at the sitemap")
+	}
+}
+
+// TestLLMsTxtServed checks the route exists and is served as readable text
+// rather than as a download.
+func TestLLMsTxtServed(t *testing.T) {
+	ts := newTestServer(t)
+	res, err := http.Get(ts.URL + "/llms.txt")
+	if err != nil {
+		t.Fatalf("GET /llms.txt: %v", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", res.StatusCode)
+	}
+	if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+		t.Errorf("Content-Type = %q, want text/plain", ct)
+	}
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	// The MCP endpoint is the one thing an assistant reading this file needs
+	// to be able to act on.
+	if !strings.Contains(string(b), "/mcp") {
+		t.Error("llms.txt does not name the MCP endpoint")
+	}
+}
+
+// TestStaticInPracticeRoutesAreCacheable covers the routes that return bytes
+// fixed at compile time but carry no fingerprint in their URL. Before this
+// they sent no Cache-Control at all, and /books - which the UI fetches on
+// every single page load for the book autocomplete - was refetched every
+// visit.
+//
+// The ETag is the half worth testing rather than assuming: without a correct
+// conditional response the header is decoration, and the client pays for a
+// full body every time anyway.
+func TestStaticInPracticeRoutesAreCacheable(t *testing.T) {
+	ts := newTestServer(t)
+	for _, path := range []string{"/books", "/favicon.ico", "/robots.txt", "/sitemap.xml", "/llms.txt"} {
+		t.Run(path, func(t *testing.T) {
+			res, err := http.Get(ts.URL + path)
+			if err != nil {
+				t.Fatalf("GET %s: %v", path, err)
+			}
+			res.Body.Close()
+			if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "max-age=") {
+				t.Errorf("Cache-Control = %q, want a max-age", cc)
+			}
+			etag := res.Header.Get("ETag")
+			if etag == "" {
+				t.Fatal("no ETag - nothing to revalidate against")
+			}
+
+			req, err := http.NewRequest("GET", ts.URL+path, nil)
+			if err != nil {
+				t.Fatalf("new request: %v", err)
+			}
+			req.Header.Set("If-None-Match", etag)
+			cond, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatalf("conditional GET %s: %v", path, err)
+			}
+			defer cond.Body.Close()
+			if cond.StatusCode != http.StatusNotModified {
+				t.Errorf("conditional GET = %d, want 304", cond.StatusCode)
+			}
+			// A 304 that drops these tells the client nothing about how long
+			// its copy is good for, so it revalidates again immediately.
+			if cond.Header.Get("Cache-Control") == "" || cond.Header.Get("ETag") == "" {
+				t.Error("304 omits Cache-Control or ETag")
+			}
+		})
+	}
+}
+
+// TestFingerprintedAssetsAreImmutableButBareOnesAreNot pins the distinction
+// the /static/ policy turns on.
+//
+// The trap being guarded is og:image. It must be an absolute URL with no
+// query string, so /static/og-image.png is fetched WITHOUT a fingerprint by
+// every social crawler. Marking it immutable would freeze the social card for
+// a year on every platform that cached it, with no way to push a correction -
+// which is exactly the kind of thing nobody discovers until they need to fix
+// a card.
+func TestFingerprintedAssetsAreImmutableButBareOnesAreNot(t *testing.T) {
+	ts := newTestServer(t)
+
+	cacheHeader := func(path string) string {
+		t.Helper()
+		res, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		res.Body.Close()
+		return res.Header.Get("Cache-Control")
+	}
+
+	if cc := cacheHeader("/static/style.css?v=abcdef123456"); !strings.Contains(cc, "immutable") {
+		t.Errorf("fingerprinted asset: Cache-Control = %q, want immutable", cc)
+	}
+	if cc := cacheHeader("/static/og-image.png"); strings.Contains(cc, "immutable") {
+		t.Errorf("bare asset: Cache-Control = %q, must not be immutable - og:image is fetched without a fingerprint", cc)
+	}
+}
+
+// assertRobotsPolicy checks the policy in both directions, because each
+// direction has its own real failure.
+//
+// Denied: the query endpoints are an unbounded crawl space (every reference
+// times every edition, reachable by query string). A new engine route that
+// is not listed here is crawlable the day it ships.
+//
+// Allowed: this is the direction that actually broke. While the deployment
+// had no UI, robots.txt was "Disallow: /", which also covers
+// /static/og-image.png - and LinkedIn, Slack and Facebook consult robots.txt
+// before fetching an og:image, so every shared link would have rendered a
+// blank card with nothing to indicate why. Asserting that /, /docs and
+// /static/ stay crawlable keeps a future tightening from silently taking the
+// social cards and the search listing with it.
+func assertRobotsPolicy(t *testing.T, body string) {
+	t.Helper()
+
+	if !strings.Contains(body, "User-agent: *") {
+		t.Fatalf("robots.txt has no User-agent group:\n%s", body)
+	}
+
+	var denied []string
+	for _, line := range strings.Split(body, "\n") {
+		if rule, ok := strings.CutPrefix(strings.TrimSpace(line), "Disallow:"); ok {
+			denied = append(denied, strings.TrimSpace(rule))
+		}
+	}
+	blocked := func(path string) bool {
+		for _, rule := range denied {
+			if rule != "" && strings.HasPrefix(path, rule) {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Keep in sync with httpapi.registerAPIRoutes.
+	for _, path := range []string{
+		"/verse", "/passage", "/concord", "/parse",
+		"/attest", "/interlinear", "/define", "/count", "/books",
+	} {
+		if !blocked(path) {
+			t.Errorf("%s is crawlable - query endpoints are an unbounded crawl space", path)
+		}
+	}
+	for _, path := range []string{"/", "/docs", "/static/og-image.png", "/static/style.css"} {
+		if blocked(path) {
+			t.Errorf("%s is blocked - the prose pages and the og:image must stay crawlable", path)
+		}
 	}
 }
 

@@ -402,6 +402,63 @@ func TestConcordLemmaReturnsCanonicalOrder(t *testing.T) {
 	}
 }
 
+// TestConcordRejectsAnUnknownMatchColumn pins the one structural guarantee
+// behind interpolating a column identifier into the concordance queries.
+//
+// The `by` parameter is caller-supplied and reaches columnExpr, whose closed
+// switch is the only thing standing between it and fmt.Sprintf. Identifiers
+// cannot be bound as parameters in SQL, so the whitelist is the mechanism
+// rather than a shortcut - and a whitelist that ever grew a default branch
+// or a pass-through would hand an attacker the statement text.
+//
+// The payloads below are not expected to *do* anything; the point is that
+// the request is refused at the switch, before any query is built.
+func TestConcordRejectsAnUnknownMatchColumn(t *testing.T) {
+	db := setup(t)
+	for _, by := range []string{
+		"morph",                     // plausible, and a real TODO - still not allowed today
+		"w.lemma",                   // the underlying column name
+		"lemma; DROP TABLE words--", // classic
+		"lemma) OR 1=1 --",          // clause escape
+		"(SELECT lemma FROM words)", // subquery
+		"LEMMA",                     // case variation must not slip through
+		"",                          // empty is auto-detect at the caller, never a column
+	} {
+		t.Run(by, func(t *testing.T) {
+			if by == "" {
+				// "" means auto-detect and is legitimate, so assert it
+				// resolves rather than errors - the guard must reject
+				// unknown columns without breaking the documented default.
+				if _, err := concord.ConcordLemma(db, "G0859", "TAGNT", by); err != nil {
+					t.Fatalf("empty by should auto-detect, got error: %v", err)
+				}
+				return
+			}
+			if _, err := concord.ConcordLemma(db, "G0859", "TAGNT", by); err == nil {
+				t.Errorf("by=%q was accepted; only lemma, dstrong and surface may reach the query text", by)
+			}
+		})
+	}
+}
+
+// A query value containing SQL metacharacters is data, not syntax. It must
+// come back empty rather than erroring or matching everything - proof the
+// value travelled as a bound argument.
+func TestConcordTreatsQueryMetacharactersAsData(t *testing.T) {
+	db := setup(t)
+	for _, q := range []string{`' OR '1'='1`, `%`, `_`, `ἄφεσις'--`} {
+		t.Run(q, func(t *testing.T) {
+			cs, err := concord.ConcordLemma(db, q, "TAGNT", "lemma")
+			if err != nil {
+				t.Fatalf("query %q errored, want an ordinary empty result: %v", q, err)
+			}
+			if len(cs) != 0 {
+				t.Errorf("query %q matched %d rows, want 0 - it is a value, and no stored lemma equals it", q, len(cs))
+			}
+		})
+	}
+}
+
 func TestConcordLemmaRejectsNonWordCorpus(t *testing.T) {
 	db := setup(t)
 	if _, err := concord.ConcordLemma(db, "G0859", "KJV", ""); err == nil {

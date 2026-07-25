@@ -97,6 +97,22 @@ var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 //     insensitive query for a word that's also a proper name spelled
 //     identically differing only by case. matchClause ORs a clause for
 //     each resolved value, so the result is their union.
+//
+// # On the returned string being interpolated into SQL
+//
+// Callers fmt.Sprintf this clause into a query, so it is worth stating
+// where the safety comes from rather than leaving a reviewer to trace it.
+//
+// Exactly one thing is concatenated: expr, the column identifier. It comes
+// only from columnExpr, a closed switch over three literals that returns an
+// error for anything else, and every caller checks that error. Identifiers
+// cannot be bound as parameters in SQL, so a whitelist is the correct
+// mechanism, not a workaround for one.
+//
+// Every caller-supplied VALUE is a bound ? argument returned in args and is
+// never concatenated - including the LIKE patterns, whose wildcards are
+// escaped by likeEscaper first so a query containing % or _ matches those
+// characters literally instead of widening the search.
 func matchClause(expr string, values []string) (string, []any) {
 	if expr != "w.lemma" {
 		return expr + " = ?", []any{values[0]}

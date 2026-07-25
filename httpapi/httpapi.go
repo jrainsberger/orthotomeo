@@ -58,6 +58,7 @@ func (s *Server) registerAPIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /attest", s.handleAttest)
 	mux.HandleFunc("GET /interlinear", s.handleInterlinear)
 	mux.HandleFunc("GET /define", s.handleDefine)
+	mux.HandleFunc("GET /count", s.handleCount)
 	mux.HandleFunc("GET /books", handleBooks)
 }
 
@@ -108,6 +109,15 @@ type citationsResponse struct {
 	// per Citation, and why a package constant is authoritative for both the
 	// binary and the data it read.
 	Engine string `json:"engine"`
+}
+
+// countResponse is the tally envelope. Deliberately not a citationsResponse:
+// it carries no rows and therefore no sources map - there is nothing to
+// attribute, only numbers.
+type countResponse struct {
+	Total  int            `json:"total"`
+	ByBook map[string]int `json:"by_book"`
+	Engine string         `json:"engine"`
 }
 
 // interlinearResponse mirrors citationsResponse for T35's Word shape.

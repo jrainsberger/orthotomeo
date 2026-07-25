@@ -375,3 +375,48 @@ a.btn-concord:hover { color: var(--paper); text-decoration: none; opacity: 0.92;
   font-size: 0.95rem; line-height: 1.7; color: var(--body);
   margin: 12px 0 0; max-width: 66ch;
 }
+
+/* ---- by-book bars: the shape of the evidence, not just its size ---- */
+.bybook { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--rule-lt); }
+.bb { display: grid; grid-template-columns: 44px 1fr 58px; align-items: center; gap: 10px; margin-bottom: 6px; }
+.bb-book { font: 500 0.72rem var(--mono); color: var(--body); }
+.bb-track { height: 12px; background: var(--panel); border: 1px solid var(--rule); border-radius: 2px; overflow: hidden; }
+.bb-fill { display: block; height: 100%; background: linear-gradient(90deg, #c0a463, var(--gold)); }
+.bb-n { font: 400 0.72rem var(--mono); color: var(--muted); text-align: right; }
+.bb-more { font-size: 0.78rem; color: var(--med-fg); margin-top: 8px; }
+
+.cof-refused { color: var(--rust); background: #f6e4dd; border: 1px solid #e2b7a8; }
+
+/* ---- confidence legend ---- */
+.legend {
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  font-size: 0.78rem; color: var(--faint); margin-bottom: 12px;
+}
+
+/* ---- define rail: how much evidence stands behind the entry ---- */
+.rail-count { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.rail-n { font: 600 2rem var(--serif); color: var(--ink); line-height: 1; }
+.rail-n-lab { font-size: 0.85rem; color: var(--muted); }
+
+.btn-secondary {
+  background: none; border: 1px solid var(--rule); color: var(--muted);
+  padding: 11px 18px; font: 500 0.88rem var(--serif);
+  border-radius: 3px; cursor: pointer; white-space: nowrap;
+}
+.btn-secondary:hover { border-color: var(--ink); color: var(--ink); }
+.overcap.tally { background: var(--panel) var(--grain); border-left-color: var(--muted); }
+
+.verse-en {
+  margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--rule-lt);
+  font-size: 0.95rem; line-height: 1.6; color: var(--body);
+}
+.verse-en-ed {
+  font: 600 0.66rem var(--mono); letter-spacing: 0.05em;
+  color: var(--faint); margin-right: 10px;
+}
+.verse-panel .verse-cite { margin-top: 12px; padding-top: 12px; }
+.verse-en + .verse-cite { border-top: none; padding-top: 0; margin-top: 10px; }
+
+/* TBESG indent marker, rendered as indentation rather than shown as "__" */
+.def-indent { display: inline-block; width: 1.7em; }
+.entry-definition .def-ref { font: inherit; font-size: 0.95em; }

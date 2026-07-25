@@ -1,5 +1,5 @@
-// Package webtext loads the WEB (World English Bible) USFM edition into
-// verse_text, stripping USFM markup to verbatim prose. Ticket 8.
+// Package webtext loads a USFM verse-text edition into verse_text,
+// stripping USFM markup to verbatim prose. Ticket 8 (WEB); also serves BSB.
 //
 // USFM is markup, not a clean tabular format, so this is more than a tab
 // split: footnotes/cross-references are dropped wholesale, word wrappers
@@ -8,6 +8,20 @@
 // are skipped. A verse's content can span several physical lines (poetry
 // uses \q1/\q2/\q3 line breaks with no new \v), so text is accumulated
 // until the next \c or \v, not read off a single line.
+//
+// Editions differ in where they put \v, and the difference is silent rather
+// than loud: WEB starts every verse on its own line, while BSB runs several
+// verses onto one paragraph line (6,739 such lines across its 66 books). A
+// line-oriented reader handles only the first marker on a line, so on BSB
+// it would have appended whole paragraphs to the preceding verse with the
+// verse numbers reduced to stray digits, and dropped each chapter's opening
+// paragraph entirely - producing plausible wrong text rather than an error.
+// normalizeVerseStarts removes the difference up front so the parser sees
+// one marker per line either way.
+//
+// NOTE: the package name is historical - it is a general USFM loader now,
+// not a WEB-specific one. Renaming it is a separate, purely mechanical
+// change.
 package webtext
 
 import (
@@ -24,8 +38,19 @@ import (
 	"github.com/jrainsberger/orthotomeo/verses"
 )
 
-// sourceCode is the sources.code this loader attributes its rows to.
-const sourceCode = "WEB"
+// vStartRe matches a \v marker anywhere. normalizeVerseStarts puts a
+// newline in front of each one so every verse begins a line, whatever the
+// edition's own line discipline. Deliberately runs AFTER footnotes and
+// cross-references are stripped, so a \v inside dropped apparatus can never
+// be promoted into a real verse.
+var vStartRe = regexp.MustCompile(`\\v `)
+
+// normalizeVerseStarts is a no-op in effect for an edition that already
+// starts each verse on its own line (WEB): the inserted newline only
+// creates a blank line, which the scanner skips.
+func normalizeVerseStarts(content string) string {
+	return vStartRe.ReplaceAllString(content, "\n$0")
+}
 
 // nonContentMarkers open lines that carry no canonical verse text - front
 // matter, headings, descriptive titles (e.g. Psalm superscriptions). Their
@@ -54,19 +79,22 @@ var (
 	wsRe     = regexp.MustCompile(`\s+`)
 )
 
-// Load reads one WEB USFM book file. If the file's \id book code is not one
+// Load reads one USFM book file and attributes its rows to sourceCode (the
+// sources.code of the edition being loaded - "WEB", "BSB"). If the file's
+// \id book code is not one
 // of the 66 canonical USFM codes (front matter, glossary, deuterocanon -
 // v1 scope is 66 books only), it is skipped: loaded is false and that is
 // not an error. Verses that fail to resolve against the canonical KJV
 // spine are counted in skipped, not a load failure - WEB's own front
 // matter documents small versification divergences from other editions
 // (invariant #4: reconcile at read time, never assume 1:1).
-func Load(db *sql.DB, r io.Reader) (code string, inserted, skipped int, loaded bool, err error) {
+func Load(db *sql.DB, r io.Reader, sourceCode string) (code string, inserted, skipped int, loaded bool, err error) {
 	raw, err := io.ReadAll(r)
 	if err != nil {
 		return "", 0, 0, false, fmt.Errorf("read: %w", err)
 	}
 	content := xrefRe.ReplaceAllString(footnoteRe.ReplaceAllString(string(raw), ""), "")
+	content = normalizeVerseStarts(content)
 
 	code = bookCode(content)
 	if code == "" {

@@ -43,6 +43,7 @@ func setup(t *testing.T) *sql.DB {
 	insertVerseText(t, db, genVerse, "KJV", "Gen.1.1", "In the beginning...")
 	insertVerseText(t, db, genVerse, "ASV", "Gen.1.1", "In the beginning...")
 	insertVerseText(t, db, genVerse, "WEB", "Gen.1.1", "In the beginning...")
+	insertVerseText(t, db, genVerse, "BSB", "Gen.1.1", "In the beginning...")
 	insertWord(t, db, genVerse, "TAGNT", 1)
 	insertWord(t, db, genVerse, "TAHOT", 1)
 	brentonGen := insertVerse(t, db, "lxx-brenton", genBook, 1, 1)
@@ -139,8 +140,11 @@ func TestResolveRefAllEditionsPresentNoCaveats(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
-	if len(res.Addresses) != 8 {
-		t.Fatalf("addresses = %d, want 8 (one per edition)", len(res.Addresses))
+	// One address per edition in retriever.allEditions. Bump this when an
+	// edition is added - and add it to setup() above, or the Exists check
+	// below will (correctly) report the fixture as incomplete.
+	if len(res.Addresses) != 9 {
+		t.Fatalf("addresses = %d, want 9 (one per edition)", len(res.Addresses))
 	}
 	for _, a := range res.Addresses {
 		if !a.Exists {

@@ -99,7 +99,11 @@ func run(out, root, reference string, doVerify bool) error {
 	if err != nil {
 		return err
 	}
-	nWeb, nWebSkip, nWebBooks, err := loadWebText(db, roots)
+	nWeb, nWebSkip, nWebBooks, err := loadUSFMText(db, roots, "WEB")
+	if err != nil {
+		return err
+	}
+	nBSB, nBSBSkip, nBSBBooks, err := loadUSFMText(db, roots, "BSB")
 	if err != nil {
 		return err
 	}
@@ -124,8 +128,8 @@ func run(out, root, reference string, doVerify bool) error {
 		return err
 	}
 
-	fmt.Printf("seeded %d sources, %d books (%d aliases), %d verses, %d cross-refs (%d skipped), %d lexicon entries, %d morph codes, %d verse texts, %d WEB verses (%d books, %d skipped), %d Brenton verses (%d chapter files), %d TAGNT words (%d skipped, %d compound), %d TAHOT words (%d skipped, %d untagged), %d Swete words (%d deuterocanon verses skipped), %d OSS words (%d out-of-scope rows skipped, %d malformed keys) -> %s\n",
-		nSrc, nBook, nAlias, nVerse, nXref, nSkip, nLex, nMorph, nText, nWeb, nWebBooks, nWebSkip, nBrenton, nBrentonFiles, nWords, nWordsSkip, nCompound, nHebWords, nHebSkip, nUntagged, nSwete, nSweteSkip, nOSS, nOSSSkip, nOSSMalformed, out)
+	fmt.Printf("seeded %d sources, %d books (%d aliases), %d verses, %d cross-refs (%d skipped), %d lexicon entries, %d morph codes, %d verse texts, %d WEB verses (%d books, %d skipped), %d BSB verses (%d books, %d skipped), %d Brenton verses (%d chapter files), %d TAGNT words (%d skipped, %d compound), %d TAHOT words (%d skipped, %d untagged), %d Swete words (%d deuterocanon verses skipped), %d OSS words (%d out-of-scope rows skipped, %d malformed keys) -> %s\n",
+		nSrc, nBook, nAlias, nVerse, nXref, nSkip, nLex, nMorph, nText, nWeb, nWebBooks, nWebSkip, nBSB, nBSBBooks, nBSBSkip, nBrenton, nBrentonFiles, nWords, nWordsSkip, nCompound, nHebWords, nHebSkip, nUntagged, nSwete, nSweteSkip, nOSS, nOSSSkip, nOSSMalformed, out)
 
 	if err := alignAllEditions(db); err != nil {
 		return err
@@ -282,17 +286,20 @@ func loadVerseText(db *sql.DB, roots []string) (int, error) {
 	return nKJV + nASV, nil
 }
 
-// loadWebText loads every WEB USFM file (one per book, plus front matter,
-// glossary, and deuterocanon files outside v1 scope - webtext.Load reports
-// those as not loaded rather than an error).
-func loadWebText(db *sql.DB, roots []string) (inserted, skipped, nBooks int, err error) {
-	src, err := sourceByCode("WEB")
+// loadUSFMText loads every USFM file of one edition (one per book, plus any
+// front matter, glossary, and deuterocanon files outside v1 scope -
+// webtext.Load reports those as not loaded rather than an error). Serves
+// both WEB and BSB; the two differ in file naming and in where they put \v,
+// and both differences are absorbed below the call (sources.json's glob and
+// webtext's verse-start normalisation respectively).
+func loadUSFMText(db *sql.DB, roots []string, edition string) (inserted, skipped, nBooks int, err error) {
+	src, err := sourceByCode(edition)
 	if err != nil {
 		return 0, 0, 0, err
 	}
 	paths, err := corpus.Locate(src, roots...)
 	if err != nil {
-		return 0, 0, 0, fmt.Errorf("locate WEB: %w", err)
+		return 0, 0, 0, fmt.Errorf("locate %s: %w", edition, err)
 	}
 
 	for _, path := range paths {
@@ -300,7 +307,7 @@ func loadWebText(db *sql.DB, roots []string) (inserted, skipped, nBooks int, err
 		if err != nil {
 			return 0, 0, 0, fmt.Errorf("open %s: %w", path, err)
 		}
-		code, n, skip, loaded, err := webtext.Load(db, f)
+		code, n, skip, loaded, err := webtext.Load(db, f, edition)
 		f.Close()
 		if err != nil {
 			return 0, 0, 0, fmt.Errorf("%s: %w", path, err)
@@ -312,7 +319,7 @@ func loadWebText(db *sql.DB, roots []string) (inserted, skipped, nBooks int, err
 		skipped += skip
 		nBooks++
 		if skip > 0 {
-			fmt.Printf("  WEB %s: %d verses skipped (unresolved against canonical spine)\n", code, skip)
+			fmt.Printf("  %s %s: %d verses skipped (unresolved against canonical spine)\n", edition, code, skip)
 		}
 	}
 	return inserted, skipped, nBooks, nil

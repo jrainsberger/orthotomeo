@@ -167,6 +167,7 @@ var verseTextEditions = map[string]editionInfo{
 	"KJV":     {"KJV", "verse_text", false},
 	"ASV":     {"ASV", "verse_text", false},
 	"WEB":     {"WEB", "verse_text", false},
+	"BSB":     {"BSB", "verse_text", false},
 	"Brenton": {"Brenton", "verse_text", true},
 }
 
@@ -176,6 +177,7 @@ var allEditions = map[string]editionInfo{
 	"KJV":           {"KJV", "verse_text", false},
 	"ASV":           {"ASV", "verse_text", false},
 	"WEB":           {"WEB", "verse_text", false},
+	"BSB":           {"BSB", "verse_text", false},
 	"Brenton":       {"Brenton", "verse_text", true},
 	"TAGNT":         {"TAGNT", "words", false},
 	"TAHOT":         {"TAHOT", "words", false},
@@ -183,7 +185,7 @@ var allEditions = map[string]editionInfo{
 	"OSS-LXX-lemma": {"OSS-LXX-lemma", "words", true},
 }
 
-var editionOrder = []string{"KJV", "ASV", "WEB", "Brenton", "TAGNT", "TAHOT", "Swete", "OSS-LXX-lemma"}
+var editionOrder = []string{"KJV", "ASV", "WEB", "BSB", "Brenton", "TAGNT", "TAHOT", "Swete", "OSS-LXX-lemma"}
 
 // IsAlignmentKeyed reports whether sourceCode's verse rows are reached only
 // through T4b's verse_alignment (true - Brenton/Swete/OSS) or share the

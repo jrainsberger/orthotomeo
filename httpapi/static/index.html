@@ -15,7 +15,7 @@
 <!-- grainy drop-shadow filter: a blurred silhouette dithered by fractal
      noise, so the page reads as ink settling into paper rather than a
      smooth CSS blur. Falls back to a plain box-shadow (see style.css). -->
-<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+<svg class="svg-defs" aria-hidden="true">
   <filter id="grain-shadow" x="-30%" y="-20%" width="160%" height="170%" color-interpolation-filters="sRGB">
     <feGaussianBlur in="SourceAlpha" stdDeviation="20" result="blur" />
     <feOffset in="blur" dy="16" result="off" />
@@ -134,7 +134,7 @@
   <datalist id="books"></datalist>
 
   <div class="status-row">
-    <a href="#" id="backLink" style="display:none;">&lsaquo; back</a>
+    <a href="#" id="backLink" hidden>&lsaquo; back</a>
     <div id="status"></div>
   </div>
   <div id="results"></div>

@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -73,14 +75,30 @@ func TestNewHandlerServesBothMCPAndREST(t *testing.T) {
 		}
 	})
 
-	t.Run("UI is not published", func(t *testing.T) {
-		res, err := http.Get(ts.URL + "/")
-		if err != nil {
-			t.Fatalf("GET /: %v", err)
-		}
-		defer res.Body.Close()
-		if res.StatusCode != http.StatusNotFound {
-			t.Errorf("GET / status = %d, want 404 (UI must stay unpublished on this deployment)", res.StatusCode)
+	// The UI is published on this deployment: "/" is the landing page and
+	// "/app/" is the query tool. This replaces an earlier guard asserting
+	// 404 for both, from when the UI was deliberately unpublished.
+	t.Run("UI is published", func(t *testing.T) {
+		for _, tc := range []struct{ path, wantSubstring string }{
+			{"/", "Cutting straight the word of truth"},
+			{"/app/", `id="search"`},
+		} {
+			res, err := http.Get(ts.URL + tc.path)
+			if err != nil {
+				t.Fatalf("GET %s: %v", tc.path, err)
+			}
+			body, err := io.ReadAll(res.Body)
+			res.Body.Close()
+			if err != nil {
+				t.Fatalf("read %s: %v", tc.path, err)
+			}
+			if res.StatusCode != http.StatusOK {
+				t.Errorf("GET %s status = %d, want 200", tc.path, res.StatusCode)
+				continue
+			}
+			if !strings.Contains(string(body), tc.wantSubstring) {
+				t.Errorf("GET %s does not contain %q - is it serving the other page?", tc.path, tc.wantSubstring)
+			}
 		}
 	})
 

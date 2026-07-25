@@ -79,12 +79,15 @@ func newHandler(e *engine.Engine) http.Handler {
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true},
 	)
 
-	// API-only for now: the web UI is still under active development and
-	// isn't ready to publish - see httpapi.APIHandler's doc comment. Switch
-	// back to .Handler() once the UI and its own frontend tests are ready.
+	// Full UI: the landing page at "/", the query tool at "/app/", the JSON
+	// endpoints, and /static/. This was APIHandler while the UI was still
+	// unpublished; note that securityHeaders' CSP is now part of that
+	// contract - it allows the two webfont hosts and nothing else, so any
+	// future third-party asset is a deliberate policy change rather than a
+	// silent one.
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", mcpHandler)
-	mux.Handle("/", httpapi.New(e).APIHandler())
+	mux.Handle("/", httpapi.New(e).Handler())
 
 	handler := gzipMiddleware(http.Handler(mux))
 	handler = http.TimeoutHandler(handler, requestTimeout, `{"error":"request timed out"}`)

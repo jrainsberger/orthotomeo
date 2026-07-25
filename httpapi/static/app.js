@@ -128,7 +128,10 @@ function applyParams(mode, params) {
 const historyStack = [];
 
 function updateBackLink() {
-  backLinkEl.style.display = historyStack.length > 0 ? "inline" : "none";
+  // The `hidden` attribute rather than an inline display style: the markup
+  // starts hidden without a style="" attribute, which keeps the page clean
+  // under a CSP with no 'unsafe-inline' for styles.
+  backLinkEl.hidden = historyStack.length === 0;
 }
 
 async function runSearch(mode) {

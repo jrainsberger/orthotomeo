@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
 <title>orthotomeo - see every place a word appears in scripture</title>
-<meta name="description" content="Look up any word in the Greek New Testament, Hebrew Old Testament, or Septuagint and see every place it occurs - the original text, its grammar, and the manuscripts behind it, with the verse behind every result.">
+<meta name="description" content="Look up any word in the Greek New Testament, Hebrew Old Testament, or Septuagint and see every place it occurs, with its grammar and the manuscripts behind it.">
 <link rel="canonical" href="https://orthotomeo.app/">
 <meta name="theme-color" content="#f4eee1">
 
@@ -29,6 +29,41 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Noto+Serif+Hebrew:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="/static/landing.css?v={{ASSETS}}">
+
+<!-- Structured data. A data block, not code: browsers never execute
+     application/ld+json, and crawlers read it out of the HTML source, so the
+     CSP's script-src does not come into it. Kept to what is verifiable from
+     the page itself - no ratings, no counts, no claims that would need
+     maintaining. -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://orthotomeo.app/#website",
+      "url": "https://orthotomeo.app/",
+      "name": "orthotomeo",
+      "description": "A scripture-study engine over a cited biblical corpus.",
+      "inLanguage": "en"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://orthotomeo.app/#app",
+      "name": "orthotomeo",
+      "url": "https://orthotomeo.app/",
+      "applicationCategory": "ReferenceApplication",
+      "operatingSystem": "Any (web, CLI, desktop)",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "license": "https://opensource.org/licenses/MIT",
+      "description": "Look up any word in the Greek New Testament, Hebrew Old Testament, or Septuagint and see every place it occurs, with its grammar and the manuscripts behind it. Every result is complete or it is an explicit error.",
+      "author": { "@type": "Person", "name": "Justin Rainsberger" },
+      "codeRepository": "https://github.com/jrainsberger/orthotomeo"
+    }
+  ]
+}
+</script>
 </head>
 <body>
 
@@ -59,11 +94,13 @@
   </filter>
 </svg>
 
+<a class="skip-link" href="#main">Skip to content</a>
+
 <div class="stage">
 <div class="page">
 
   <!-- masthead -->
-  <div class="masthead">
+  <header class="masthead">
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 96 96" aria-hidden="true">
         <circle cx="48" cy="48" r="47" fill="#FBF9F3" stroke="#D6D0C0" stroke-width="1"></circle>
@@ -93,7 +130,9 @@
         <a href="https://github.com/jrainsberger/orthotomeo">GitHub</a>
       </nav>
     </details>
-  </div>
+  </header>
+
+  <main id="main">
 
   <!-- hero -->
   <div class="hero">
@@ -113,7 +152,7 @@
 
   <!-- ways to study -->
   <section>
-    <div class="eyebrow">Ways to study</div>
+    <h2 class="eyebrow">Ways to study</h2>
     <div class="ways-grid">
       <div class="way">
         <div class="way-head">
@@ -147,17 +186,22 @@
   </section>
 
   <!-- trust triad -->
-  <div class="triad-wrap">
+  <section class="triad-wrap" aria-labelledby="triad-heading">
+    <!-- The three pillars are their own region but carry no visible title, so
+         the outline ran h3-h3-h3 with nothing naming what they belong to. The
+         heading is hidden rather than dropped: it is what tells a screen
+         reader where this group starts and what it is. -->
+    <h2 id="triad-heading" class="visually-hidden">What you can rely on</h2>
     <div class="triad">
       <div class="pillar"><h3>Traceable</h3><p>Every citation points back to a real line in a real source file. You can always check the receipt.</p></div>
       <div class="pillar"><h3>Complete, or it says so</h3><p>A search returns every match, or it tells you it couldn't - it never trims the list to look tidy.</p></div>
       <div class="pillar"><h3>It shows, never argues</h3><p>The engine hands you the words and where they occur. It never spins a position or tells you what to conclude - that stays your work.</p></div>
     </div>
-  </div>
+  </section>
 
   <!-- why -->
   <section id="why" class="tint">
-    <div class="eyebrow">Why it's built this way</div>
+    <h2 class="eyebrow">Why it's built this way</h2>
     <div class="why-grid">
       <div>
         <p class="why-ref">Romans 3:4</p>
@@ -179,7 +223,7 @@
 
   <!-- worked example -->
   <section>
-    <div class="eyebrow">A worked example</div>
+    <h2 class="eyebrow">A worked example</h2>
     <p class="we-q lede-narrow">A real exchange with an AI assistant connected to orthotomeo. Every claim it makes traces to a tool result; where it reasons past the data, it says so out loud.</p>
     <div class="spacer-16"></div>
 
@@ -224,7 +268,7 @@
 
   <!-- sample prompt -->
   <section class="tint">
-    <div class="eyebrow">The prompt behind it</div>
+    <h2 class="eyebrow">The prompt behind it</h2>
     <p class="we-q lede-narrow">The instructions given to the assistant for the exchange above. Copy it as a starting point for your own study.</p>
     <div class="spacer-18"></div>
     <div class="prompt-card">
@@ -234,7 +278,7 @@
 
   <!-- connect via mcp -->
   <section id="mcp">
-    <div class="eyebrow">Use it inside Claude</div>
+    <h2 class="eyebrow">Use it inside Claude</h2>
     <div class="mcp-steps">
       <div>
         <h3>What this is</h3>
@@ -260,7 +304,7 @@
 
   <!-- corpus -->
   <section id="corpus" class="tint">
-    <div class="eyebrow">The corpus</div>
+    <h2 class="eyebrow">The corpus</h2>
     <div class="corpus-list">
       <div class="corpus-row"><span>TAGNT - Translators Amalgamated Greek New Testament</span><span class="lic">CC BY 4.0 &middot; STEPBible / Tyndale House</span></div>
       <div class="corpus-row"><span>TAHOT - Translators Amalgamated Hebrew Old Testament</span><span class="lic">CC BY 4.0 &middot; STEPBible / Tyndale House</span></div>
@@ -273,8 +317,10 @@
     </div>
   </section>
 
+  </main>
+
   <!-- footer -->
-  <div class="foot">
+  <footer class="foot">
     <div class="foot-contact">
       <span class="foot-name">A personal project by Justin Rainsberger</span>
       <a href="mailto:justin.rainsberger@gmail.com">Email</a>
@@ -284,8 +330,8 @@
     </div>
     <div class="foot-meta">
       <span>orthotomeo {{VERSION}} &middot; MIT License &middot; corpus editions keep their own licenses</span>
-          </div>
-  </div>
+    </div>
+  </footer>
 
 </div>
 </div>

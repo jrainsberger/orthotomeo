@@ -1,6 +1,6 @@
 :root{
   --paper:#f4eee1; --desk:#e7ddca; --ink:#2a2420; --body:#4a4238;
-  --rust:#8a3324; --rust-dk:#5f2317; --gold:#9c7a2e; --muted:#7a6f5e; --faint:#8f8368;
+  --rust:#8a3324; --rust-dk:#5f2317; --gold:#9c7a2e; --muted:#766b5a; --faint:#8f8368;
   --rule:#d8cfbc; --rule-lt:#eee3d0; --panel:#faf7ef;
   --ok-bg:#e9f0e2; --ok-fg:#4a6340; --med-bg:#f5ecd6; --med-fg:#7a5c26; --err:#c98a6a;
   --serif:'Noto Serif','Noto Serif Hebrew',Georgia,serif;
@@ -26,6 +26,21 @@ h1,h2,p{margin:0}
    spill is decorative and only reads at all when there is desk visible beside
    the page. overflow-x:clip rather than hidden - hidden would force overflow-y
    to auto and make .stage a scroll container. */
+/* Removed from the page, kept in the accessibility tree. display:none would
+   take it out of both, which is the opposite of what a hidden heading is for. */
+.visually-hidden{
+  position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;
+  overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* Skip link. Off-screen until focused, then the first thing a keyboard user
+   lands on. Positioned rather than display:none - a hidden element is not
+   focusable, which would defeat the point. */
+.skip-link{
+  position:absolute;left:-9999px;top:0;z-index:100;
+  padding:12px 18px;background:var(--ink);color:var(--paper);
+  font:500 14px var(--serif);text-decoration:none;border-radius:0 0 4px 0}
+.skip-link:focus{left:0}
+
 /* Mobile menu. A <details> rather than a scripted dropdown: the landing page
    ships no JavaScript at all, and the CSP allows no inline script, so a
    disclosure widget is both the smallest and the only zero-cost option. It is
@@ -89,7 +104,12 @@ section, .hero, .masthead{padding:72px 80px;border-bottom:1px solid var(--rule)}
 .btn-ghost:hover{color:var(--ink);background:rgba(42,36,32,.04)}
 
 /* section eyebrow */
-.eyebrow{font:600 12px var(--serif);letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin-bottom:24px}
+/* A section title, marked up as one. It reads as a small label, but it is the
+   heading for everything under it - as a <div> the document outline went
+   straight from the h1 to a flat run of h3s with nothing between them.
+   margin:0 0 24px because <h2> brings a UA top margin the <div> never had. */
+.eyebrow{font:600 12px var(--serif);letter-spacing:.11em;text-transform:uppercase;
+  color:var(--muted);margin:0 0 24px}
 
 /* ways to study - icon beside title */
 .ways-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--rule)}
@@ -142,7 +162,7 @@ section, .hero, .masthead{padding:72px 80px;border-bottom:1px solid var(--rule)}
   background:linear-gradient(to bottom,rgba(42,36,32,.85),rgba(42,36,32,0));
   filter:url(#grain-shadow-soft);z-index:-1;pointer-events:none}
 .panel-ink .hl{color:#c9a05a}
-.panel-ink .dim{color:#8a8070}
+.panel-ink .dim{color:#948a7a}
 .we-note{font:italic 400 14px/1.6 var(--serif);color:var(--muted);margin:28px 0 0;
   padding-top:20px;border-top:1px solid var(--rule)}
 

@@ -128,6 +128,7 @@ run without both roots explicitly given (no default path). What you need:
 | OSS-LXX-lemma | Open Scriptures LXX lemma index | JS files, one per book, `{key, lemma}` per word | CC BY 4.0, Open Scriptures |
 | KJV / ASV | King James (1769) / American Standard (1901) | single JSON file, `books[].chapters[].verses[]` | Public Domain |
 | WEB | World English Bible (2024) | USFM, one file per book, Strong's numbers inline | Public Domain, eBible.org |
+| BSB | Berean Standard Bible - a modern, literal translation from the critical text | USFM, one file per book | Public Domain (released 2023-04-30), Bible Hub / Berean Bible |
 | Brenton | Brenton's 1851 English Septuagint | HTML, one file per chapter | Public Domain |
 | OpenBible-xref | Cross-references (from the Treasury of Scripture Knowledge) | TSV | CC BY 4.0, OpenBible.info |
 
@@ -163,6 +164,7 @@ below):
 | KJV | `bible-text/KJV/KJV.json` |
 | ASV | `bible-text/ASV/ASV.json` |
 | WEB | `bible-text/WEB/*.usfm` |
+| BSB | `bible-text/BSB/*.usfm` |
 | Brenton | `bible-text/LXX/eng-Brenton_html/*.htm` |
 | OSS-LXX-lemma | `bible-text/LXX/GreekResources-master/LxxLemmas/*.js` |
 | TAGNT | `STEPBible-Data/Translators Amalgamated OT+NT/TAGNT*.txt` |
@@ -325,7 +327,7 @@ common word (TAGNT `ὁ` matches 20,705) belongs there - or get in touch.
 go build -o orthotomeo ./cmd/orthotomeo
 orthotomeo concord --corpus TAGNT G0859               # every occurrence of a lemma/Strong's number
 orthotomeo concord --corpus TAGNT --phrase "εἰς,ἄφεσις" --adjacent
-orthotomeo lookup --edition KJV,ASV,WEB MAT.26.28      # verbatim verse text
+orthotomeo lookup --edition KJV,ASV,WEB,BSB MAT.26.28   # verbatim verse text
 orthotomeo parse --corpus TAGNT --word 2 MRK.16.16     # dStrong + expanded morphology
 orthotomeo attest --corpus TAGNT MRK.16.16             # manuscript attestation (Type/Editions)
 orthotomeo define G0859                                # lexicon/Strong's lookup
@@ -349,10 +351,16 @@ only `cmd/orthotomeo-web` into a minimal, cgo-free image; the DB is never
 baked in, it's mounted at `/data/orthotomeo.db` (build it on the host
 first, per "Building the database" above).
 
-Open `http://127.0.0.1:8420/` for the web UI, or hit the GET-only JSON
-endpoints directly: `/verse`, `/passage`, `/concord`, `/parse`, `/attest`,
-`/interlinear`, `/define`, `/books` (the canonical 66-book registry, used by
-the UI's book-field autocomplete).
+Open `http://127.0.0.1:8420/` for the landing page and `/app/` for the query
+tool; `/docs` is the API and MCP reference. Or hit the GET-only JSON
+endpoints directly: `/verse`, `/passage`, `/concord`, `/count`, `/parse`,
+`/attest`, `/interlinear`, `/define`, `/books` (the canonical 66-book
+registry, used by the UI's book-field autocomplete).
+
+`/count` returns the occurrence tally - total and per book - for the same
+query `/concord` would match. It is never subject to the result cap, because
+it returns numbers rather than Citations, which makes it the answer to a
+query too broad to return.
 
 ```sh
 curl "http://127.0.0.1:8420/verse?book=JHN&chapter=3&verse=16&editions=KJV"

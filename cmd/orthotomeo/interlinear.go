@@ -6,6 +6,7 @@ import (
 
 	"github.com/jrainsberger/orthotomeo/interlinear"
 	"github.com/jrainsberger/orthotomeo/retriever"
+	"github.com/jrainsberger/orthotomeo/version"
 )
 
 // interlinearPayload is the --json envelope for the interlinear subcommand -
@@ -13,6 +14,7 @@ import (
 // (T35: a display composition, not a Citation itself).
 type interlinearPayload struct {
 	Words   []interlinear.Word              `json:"words"`
+	Engine  string                          `json:"engine"`
 	Sources map[string]retriever.SourceInfo `json:"sources,omitempty"`
 }
 
@@ -51,7 +53,7 @@ func runInterlinear(args []string) error {
 		return err
 	}
 	if *asJSON {
-		return writeJSON(interlinearPayload{Words: words, Sources: srcs})
+		return writeJSON(interlinearPayload{Words: words, Sources: srcs, Engine: version.String()})
 	}
 	fmt.Println(interlinear.Render(words))
 	return nil

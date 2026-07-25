@@ -49,7 +49,11 @@ func handleLanding(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "landing.html not embedded", http.StatusInternalServerError)
 		return
 	}
-	page := strings.ReplaceAll(string(b), versionPlaceholder, version.String())
+	// version.Version, not version.String(): the landing page is public-facing
+	// copy, and a commit hash with a "-dirty" suffix reads as a broken build to
+	// a visitor. The revision is still reported everywhere it is diagnostically
+	// useful - every API and tool response carries version.String().
+	page := strings.ReplaceAll(string(b), versionPlaceholder, version.Version)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write([]byte(page))
 }

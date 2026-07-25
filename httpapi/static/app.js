@@ -468,11 +468,27 @@ function renderWords(words) {
     resultsEl.appendChild(el("p", { text: "No results." }));
     return;
   }
+  // An interlinear is one verse, so every row would repeat the same ref.
+  // It goes in a heading above the table instead, where it is read once.
+  const first = words[0];
+  if (first && first.ref) {
+    resultsEl.appendChild(
+      el("div", { class: "verse-panel" }, [
+        el("div", { class: "verse-grc", dir: "auto" }, [
+          document.createTextNode(words.map((w) => w.text).filter(Boolean).join(" ")),
+        ]),
+        el("div", { class: "verse-cite" }, [
+          document.createTextNode(`${first.ref.book} ${first.ref.chapter}:${first.ref.verse}`),
+          document.createTextNode(first.edition ? ` · ${first.edition}` : ""),
+        ]),
+      ])
+    );
+  }
+
   const table = el("table", {}, [
     el("thead", {}, [
       el("tr", {}, [
         el("th", { "aria-label": "row marker" }),
-        el("th", { text: "ref" }),
         el("th", { text: "text" }),
         el("th", { text: "lemma" }),
         el("th", { text: "dstrong" }),
@@ -486,22 +502,39 @@ function renderWords(words) {
   words.forEach((w, i) => {
     const row = el("tr", {}, [
       ordinalCell(i + 1),
-      refCell(w.ref, w.edition),
       origCell(w.text, w.translit),
       lemmaCell(w.lemma, w.edition),
       dstrongCell(w.dstrong),
       el("td", { text: w.gloss || "" }),
-      el("td", { text: w.grammar || "" }),
+      grammarCell(w.grammar),
       el("td", {}, [confidenceBadge(w.confidence, w.caveat)]),
     ]);
     tbody.appendChild(row);
     if (w.caveat) {
-      const cav = el("tr", {}, [el("td", { colspan: "8", class: "caveat", text: w.caveat })]);
+      const cav = el("tr", {}, [el("td", { colspan: "7", class: "caveat", text: w.caveat })]);
       tbody.appendChild(cav);
     }
   });
   table.appendChild(tbody);
   resultsEl.appendChild(table);
+}
+
+// grammarCell splits "V-2API-1P (Function=Verb; Tense=2nd Aorist; ...)" into
+// the code and its expansion, stacked. The code is what a reader scans down
+// the column; the expansion is what they read when one row matters. Inline,
+// the parenthetical swamped every other column.
+function grammarCell(grammar) {
+  const td = el("td", { class: "gram" });
+  if (!grammar) return td;
+  const open = grammar.indexOf(" (");
+  if (open === -1) {
+    td.appendChild(el("div", { class: "gram-code", text: grammar }));
+    return td;
+  }
+  td.appendChild(el("div", { class: "gram-code", text: grammar.slice(0, open) }));
+  const expansion = grammar.slice(open + 2).replace(/\)$/, "").replace(/Function=/, "");
+  td.appendChild(el("div", { class: "gram-exp", text: expansion }));
+  return td;
 }
 
 function renderEntry(e) {
@@ -532,7 +565,28 @@ function renderEntry(e) {
       ])
     );
   }
-  resultsEl.appendChild(card);
+
+  // A lexicon entry is an editor's summary; the corpus is the evidence. The
+  // most prominent action here therefore routes to the concordance rather
+  // than ending at the definition - the UI expression of "words of scripture
+  // are defined by scripture", so the shortcut this page offers is always
+  // one click from the thing that checks it.
+  const rail = el("aside", { class: "entry-rail" }, [
+    el("div", { class: "rail-label", text: "In the corpus" }),
+    el("p", {
+      class: "rail-note",
+      text: "A lexicon entry is a summary written by an editor. The corpus is the evidence - read every use before settling the sense.",
+    }),
+  ]);
+  if (e.dstrong) {
+    const go = xlink(`See every occurrence of ${e.dstrong}`, () =>
+      crossLinkTo("concord", { query: e.dstrong, corpus: "TAGNT", by: "dstrong" })
+    );
+    go.className = "btn-concord";
+    rail.appendChild(go);
+  }
+
+  resultsEl.appendChild(el("div", { class: "entry-layout" }, [card, rail]));
 }
 
 function renderSources(sources) {

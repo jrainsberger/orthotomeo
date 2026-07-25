@@ -43,6 +43,10 @@ body {
 a { color: var(--rust); text-decoration: none; }
 a:hover { color: var(--rust-dk); text-decoration: underline; }
 
+/* The filter-definitions SVG must occupy no space. Without this it renders
+   at its intrinsic default size and pushes the whole page down. */
+.svg-defs { position: absolute; width: 0; height: 0; }
+
 .visually-hidden {
   position: absolute !important;
   width: 1px; height: 1px;
@@ -296,3 +300,46 @@ td.caveat {
   tr { page-break-inside: avoid; }
   #sources { border-top: 2px solid #000; page-break-inside: avoid; }
 }
+
+/* ---- interlinear: the verse read as prose, above its word apparatus ----
+   An interlinear is for reading, and a 27-row grid destroys the sentence.
+   The ref lives here rather than repeating down a column. */
+.verse-panel {
+  background: #fff var(--grain);
+  border: 1px solid var(--rule); border-radius: 4px;
+  padding: 20px 24px; margin-bottom: 16px;
+  box-shadow: 0 1px 3px rgba(42, 36, 32, 0.06);
+}
+.verse-grc { font-size: 1.3rem; line-height: 1.8; color: var(--ink); }
+.verse-cite {
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule-lt);
+  font: 500 0.78rem var(--mono); color: var(--faint);
+}
+
+td.gram { white-space: normal; }
+.gram-code { font: 500 0.78rem var(--mono); color: var(--body); white-space: nowrap; }
+.gram-exp { font-size: 0.72rem; color: var(--faint); line-height: 1.45; margin-top: 3px; }
+
+/* ---- define: the corpus-first rail ---- */
+.entry-layout { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.entry-layout .entry-card { flex: 1 1 460px; }
+.entry-rail {
+  flex: 0 1 290px;
+  background: #fff var(--grain);
+  border: 1px solid var(--rule); border-radius: 4px;
+  padding: 20px 22px;
+  box-shadow: 0 1px 3px rgba(42, 36, 32, 0.06);
+}
+.rail-label {
+  font: 600 0.68rem var(--serif);
+  letter-spacing: 0.09em; text-transform: uppercase;
+  color: var(--muted); margin-bottom: 10px;
+}
+.rail-note { font-size: 0.85rem; line-height: 1.6; color: var(--body); margin: 0 0 16px; }
+a.btn-concord {
+  display: block; text-align: center;
+  background: var(--ink); color: var(--paper);
+  padding: 11px 14px; border-radius: 3px;
+  font: 600 0.82rem var(--serif); border-bottom: none;
+}
+a.btn-concord:hover { color: var(--paper); text-decoration: none; opacity: 0.92; border-bottom: none; }

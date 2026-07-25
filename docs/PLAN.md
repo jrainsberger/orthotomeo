@@ -2767,7 +2767,7 @@ launch. Triaged against the live service and the code before filing; each
 ticket records what was verified rather than what was reported. Execute in
 number order - T47 is a correctness bug and everything else is additive.*
 
-### T47 - concordance sort order is missing its primary key  `NEXT`
+### T47 - concordance sort order is missing its primary key  `DONE`
 
 **This is a bug, not a feature request.** A user asked what the sort order of
 search results was. The honest answer is that there is not one.
@@ -2801,7 +2801,7 @@ aggregate, they do not order). Only the citation list is wrong.
 
 ---
 
-### T48 - collapse Attestation into a single Word mode (web UI only)  `NEXT`
+### T48 - collapse Attestation into a single Word mode (web UI only)  `DONE`
 
 Two users independently reported that Attestation shows nothing the other
 modes do not. **Confirmed against the live API** for the same word
@@ -2854,7 +2854,7 @@ unchanged.
 
 ---
 
-### T49 - form defaults so the tool demonstrates itself  `NEXT`
+### T49 - form defaults so the tool demonstrates itself  `DONE`
 
 `MAT` is currently a *placeholder* on the book field, not a value, and the
 number inputs are empty. A first-time visitor who presses Search gets an error
@@ -2872,7 +2872,7 @@ every mode that takes a reference.
 
 ---
 
-### T50 - Prev/Next navigation on Verse, Passage and Word modes  `NEXT` `DESIGN`
+### T50 - Prev/Next navigation on Verse and Word modes  `DONE`
 
 Requested for reading continuity: stepping through verses currently means
 retyping the reference.
@@ -2958,7 +2958,7 @@ corpus edges; keyboard accessible.
 
 ---
 
-### T51 - hover and click on original-language words  `NEXT`
+### T51 - hover and click on original-language words  `DONE`
 
 Requested: hovering a Greek word should show its lemma; clicking should jump to
 that word's entry in the listing below.
@@ -2984,7 +2984,7 @@ and highlights; no new `innerHTML` call sites; CSP unchanged.
 
 ---
 
-### T52 - "why these editions" note (the ESV answer)  `NEXT`
+### T52 - "why these editions" note (the ESV answer)  `DONE`
 
 Users are asking for the ESV. **Decided 2026-07-25 (Justin): no.**
 

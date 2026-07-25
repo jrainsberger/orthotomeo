@@ -274,7 +274,7 @@ td.caveat {
   font-size: 0.85rem; color: var(--muted);
 }
 .source-row .code { font: 700 0.88rem var(--serif); font-style: normal; color: var(--ink); }
-.source-row .path { flex: 1; font: italic 400 0.8rem var(--mono); }
+.source-row .srcname { flex: 1; font: italic 400 0.85rem var(--serif); }
 .source-row a { color: var(--rust); }
 
 .credit { padding: 24px 40px 44px; font-size: 0.82rem; color: var(--faint); }

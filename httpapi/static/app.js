@@ -675,9 +675,13 @@ function provenanceRow(c, src, colspan) {
   return el("tr", { class: "prov-row" }, [
     el("td", { colspan: String(colspan) }, [
       el("div", { class: "prov" }, [
-        field("Source", [c.edition, src && src.attribution].filter(Boolean).join(" · ")),
+        // Edition name, not code, and no source path: the path
+        // ("bible-text/KJV/KJV.json") names a file in the corpus checkout that
+        // produced the database, which nobody using the hosted tool or an MCP
+        // client has. Locator is the part that travels - it addresses the row
+        // inside the source, and stays meaningful wherever the reader is.
+        field("Source", [(src && src.name) || c.edition, src && src.attribution].filter(Boolean).join(" · ")),
         field("Locator", c.locator),
-        field("File", src && src.file),
         field("License", src && src.license),
         el("div", { class: "prov-mdwrap" }, [
           el("div", { class: "prov-k", text: "Copy as Markdown" }),
@@ -953,7 +957,7 @@ function renderSources(sources) {
     const s = sources[code];
     const row = el("div", { class: "source-row" }, [
       el("span", { class: "code", text: code }),
-      el("span", { class: "path", text: s.file }),
+      el("span", { class: "srcname", text: s.name || code }),
     ]);
     if (s.homepage_url) {
       row.appendChild(el("a", { href: s.homepage_url, target: "_blank", rel: "noopener", text: "source" }));

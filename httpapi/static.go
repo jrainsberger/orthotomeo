@@ -145,6 +145,70 @@ func servePage(w http.ResponseWriter, name string) {
 	w.Write(b)
 }
 
+// ---- caching for the routes that are static in practice ----
+//
+// /books, /favicon.ico, /robots.txt, /sitemap.xml and /llms.txt all return
+// bytes fixed at compile time, and none of them carried a Cache-Control
+// header. /books is the one that cost something: the UI fetches it on every
+// page load for the book-field autocomplete, so every visit spent a round
+// trip on the 66-book registry, which has not changed since the binary was
+// linked.
+//
+// None of these URLs can carry a fingerprint - /robots.txt and /favicon.ico
+// are fetched by name by clients this service does not control - so they get
+// an ETag instead. A deploy changes the body, the ETag changes with it, and
+// the worst case is one max-age window of staleness bounded by a conditional
+// request that costs 304 bytes rather than a refetch.
+//
+// The bodies are hashed once at startup rather than per request: they are
+// constants, and a handler that re-hashes its own output on every call is
+// doing the work the header exists to avoid.
+type cachedBody struct {
+	body        []byte
+	etag        string
+	contentType string
+	cacheHeader string
+}
+
+func newCachedBody(contentType, cacheHeader string, body []byte) *cachedBody {
+	sum := sha256.Sum256(body)
+	return &cachedBody{
+		body:        body,
+		etag:        `"` + hex.EncodeToString(sum[:])[:16] + `"`,
+		contentType: contentType,
+		cacheHeader: cacheHeader,
+	}
+}
+
+// serve writes the body, or a 304 if the client already has it. Header order
+// matters: Cache-Control and ETag must be set before the 304 return, because
+// a 304 that omits them tells the client nothing about how long its copy
+// stays good and it will revalidate again on the very next request.
+func (c *cachedBody) serve(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", c.cacheHeader)
+	w.Header().Set("ETag", c.etag)
+	if match := r.Header.Get("If-None-Match"); match != "" {
+		for _, tag := range strings.Split(match, ",") {
+			tag = strings.TrimSpace(tag)
+			if tag == c.etag || tag == "*" {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+		}
+	}
+	w.Header().Set("Content-Type", c.contentType)
+	w.Write(c.body)
+}
+
+// An hour for the crawler files and the autocomplete data: long enough to
+// remove essentially every repeat request inside a session, short enough that
+// a deploy is picked up the same day without anyone having to think about it.
+const shortLivedCache = "public, max-age=3600"
+
+// The favicon is the one thing here that genuinely never changes, and it is
+// requested on every cold page load by every browser.
+const faviconCache = "public, max-age=86400"
+
 // staticCacheControl lets a browser reuse an embedded asset for an hour
 // without asking again. An hour removes nearly every repeat request within a
 // session - the actual cost being addressed, since each one otherwise wakes
@@ -157,12 +221,31 @@ func servePage(w http.ResponseWriter, name string) {
 // have no URL anyone controls.
 const staticCacheControl = "public, max-age=3600"
 
-// cacheStatic sets that policy on the embedded asset routes. Without it every
+// immutableCacheControl is for URLs that carry a content fingerprint. Those
+// can be cached indefinitely by definition: if the file changes, the URL
+// changes, so the cached entry is never wrong - it is merely orphaned, and
+// ages out on its own.
+const immutableCacheControl = "public, max-age=31536000, immutable"
+
+// cacheStatic sets the policy on the embedded asset routes. Without it every
 // revisit issues a conditional request: cheap individually, but it is the
 // single largest source of avoidable traffic once a UI is published.
+//
+// The two policies are chosen per request rather than per route, on whether
+// the URL carries a ?v= fingerprint. This is not a detail worth skipping:
+// every asset the pages themselves reference is fingerprinted and safe to
+// pin for a year, but the same files are also reachable at their bare paths,
+// and one of them matters - og:image must be an absolute URL with no query
+// string, so /static/og-image.png is fetched unfingerprinted by every social
+// crawler. Marking that immutable would freeze the social card for a year
+// across every platform that cached it, with no way to push a correction.
 func cacheStatic(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", staticCacheControl)
+		if r.URL.Query().Get("v") != "" {
+			w.Header().Set("Cache-Control", immutableCacheControl)
+		} else {
+			w.Header().Set("Cache-Control", staticCacheControl)
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -197,10 +280,9 @@ const sitemapXML = `<?xml version="1.0" encoding="UTF-8"?>
 </urlset>
 `
 
-func handleSitemap(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-	w.Write([]byte(sitemapXML))
-}
+var sitemapBody = newCachedBody("application/xml; charset=utf-8", shortLivedCache, []byte(sitemapXML))
+
+func handleSitemap(w http.ResponseWriter, r *http.Request) { sitemapBody.serve(w, r) }
 
 // llmsTxt describes the service to an assistant that has been pointed at the
 // site but is not connected over MCP.
@@ -267,12 +349,11 @@ result cap is refused outright with the exact count rather than truncated -
 completeness is the point, so a partial answer is treated as a failure.
 `
 
-func handleLLMs(w http.ResponseWriter, r *http.Request) {
-	// text/plain, not text/markdown: this is meant to be readable in a browser
-	// tab, and text/markdown prompts a download in most of them.
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Write([]byte(llmsTxt))
-}
+// text/plain, not text/markdown: this is meant to be readable in a browser
+// tab, and text/markdown prompts a download in most of them.
+var llmsBody = newCachedBody("text/plain; charset=utf-8", shortLivedCache, []byte(llmsTxt))
+
+func handleLLMs(w http.ResponseWriter, r *http.Request) { llmsBody.serve(w, r) }
 
 // robotsTxt opens the prose pages and denies the query surface.
 //
@@ -329,21 +410,25 @@ Sitemap: ` + canonicalBase + `/sitemap.xml
 // the full UI Handler and the JSON-only APIHandler: the public deployment
 // runs the latter, which is precisely the surface crawlers were reaching
 // (observed live as GET /robots.txt 404).
-func handleRobots(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Write([]byte(robotsTxt))
-}
+var robotsBody = newCachedBody("text/plain; charset=utf-8", shortLivedCache, []byte(robotsTxt))
+
+func handleRobots(w http.ResponseWriter, r *http.Request) { robotsBody.serve(w, r) }
 
 // handleFavicon serves the same favicon.svg a page's own <link rel="icon">
 // points at, at the conventional /favicon.ico path too - a browser requests
 // that path directly regardless of any <link> tag, so without this route
 // it 404s even though the icon itself is right there under /static/.
-func handleFavicon(w http.ResponseWriter, r *http.Request) {
-	b, err := fs.ReadFile(staticFS, "favicon.svg")
+var faviconBody = newCachedBody("image/svg+xml", faviconCache, mustEmbedded("favicon.svg"))
+
+func handleFavicon(w http.ResponseWriter, r *http.Request) { faviconBody.serve(w, r) }
+
+// mustEmbedded reads a compiled-in asset at startup. A missing file is a build
+// error, not a runtime one, so it panics here rather than degrading into a 500
+// on a route that can never succeed.
+func mustEmbedded(name string) []byte {
+	b, err := fs.ReadFile(staticFS, name)
 	if err != nil {
-		http.Error(w, "favicon.svg not embedded", http.StatusInternalServerError)
-		return
+		panic("httpapi: embedded asset " + name + " missing: " + err.Error())
 	}
-	w.Header().Set("Content-Type", "image/svg+xml")
-	w.Write(b)
+	return b
 }

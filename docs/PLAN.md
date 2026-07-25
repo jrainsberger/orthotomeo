@@ -2615,7 +2615,7 @@ inventory test asserting that `httpapi.registerAPIRoutes`, the `/docs`
 endpoint table, and the README all name the same endpoint set. That removes
 the drift risk without adding a spec at all.
 
-### T45 - cache headers on the remaining static-in-practice routes  `V2`
+### T45 - cache headers on the remaining static-in-practice routes  `DONE`
 Confirmed against the live service 2026-07-25: only `/static/` sets
 `Cache-Control` (via `cacheStatic`). `/books`, `/favicon.ico` and
 `/robots.txt` send none, so a browser revalidates or refetches each one every

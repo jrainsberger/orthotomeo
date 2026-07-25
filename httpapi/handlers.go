@@ -1,10 +1,12 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/jrainsberger/orthotomeo/books"
 	"github.com/jrainsberger/orthotomeo/retriever"
@@ -334,11 +336,31 @@ func (s *Server) handleDefine(w http.ResponseWriter, r *http.Request) {
 // treats as ground truth (T2), so the datalist can never drift from the
 // real canonical list the way a hand-typed <option> set in index.html
 // eventually would.
-func handleBooks(w http.ResponseWriter, r *http.Request) {
+// booksBody is the marshalled registry, built once. The UI fetches /books on
+// every page load for the book-field autocomplete, and the answer is the same
+// 66 books every time - compiled in, not read from the corpus - so both the
+// marshalling and the transfer are worth doing once rather than per visit.
+//
+// Built lazily on first request rather than in an initialiser, so a broken
+// registry surfaces as an error on the route that needs it instead of a panic
+// at startup that takes the whole service down with it.
+var booksBody = sync.OnceValues(func() (*cachedBody, error) {
 	reg, err := books.Registry()
+	if err != nil {
+		return nil, err
+	}
+	b, err := json.Marshal(reg)
+	if err != nil {
+		return nil, err
+	}
+	return newCachedBody("application/json; charset=utf-8", shortLivedCache, b), nil
+})
+
+func handleBooks(w http.ResponseWriter, r *http.Request) {
+	body, err := booksBody()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, reg)
+	body.serve(w, r)
 }

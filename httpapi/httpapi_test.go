@@ -729,6 +729,84 @@ func TestLLMsTxtServed(t *testing.T) {
 	}
 }
 
+// TestStaticInPracticeRoutesAreCacheable covers the routes that return bytes
+// fixed at compile time but carry no fingerprint in their URL. Before this
+// they sent no Cache-Control at all, and /books - which the UI fetches on
+// every single page load for the book autocomplete - was refetched every
+// visit.
+//
+// The ETag is the half worth testing rather than assuming: without a correct
+// conditional response the header is decoration, and the client pays for a
+// full body every time anyway.
+func TestStaticInPracticeRoutesAreCacheable(t *testing.T) {
+	ts := newTestServer(t)
+	for _, path := range []string{"/books", "/favicon.ico", "/robots.txt", "/sitemap.xml", "/llms.txt"} {
+		t.Run(path, func(t *testing.T) {
+			res, err := http.Get(ts.URL + path)
+			if err != nil {
+				t.Fatalf("GET %s: %v", path, err)
+			}
+			res.Body.Close()
+			if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "max-age=") {
+				t.Errorf("Cache-Control = %q, want a max-age", cc)
+			}
+			etag := res.Header.Get("ETag")
+			if etag == "" {
+				t.Fatal("no ETag - nothing to revalidate against")
+			}
+
+			req, err := http.NewRequest("GET", ts.URL+path, nil)
+			if err != nil {
+				t.Fatalf("new request: %v", err)
+			}
+			req.Header.Set("If-None-Match", etag)
+			cond, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatalf("conditional GET %s: %v", path, err)
+			}
+			defer cond.Body.Close()
+			if cond.StatusCode != http.StatusNotModified {
+				t.Errorf("conditional GET = %d, want 304", cond.StatusCode)
+			}
+			// A 304 that drops these tells the client nothing about how long
+			// its copy is good for, so it revalidates again immediately.
+			if cond.Header.Get("Cache-Control") == "" || cond.Header.Get("ETag") == "" {
+				t.Error("304 omits Cache-Control or ETag")
+			}
+		})
+	}
+}
+
+// TestFingerprintedAssetsAreImmutableButBareOnesAreNot pins the distinction
+// the /static/ policy turns on.
+//
+// The trap being guarded is og:image. It must be an absolute URL with no
+// query string, so /static/og-image.png is fetched WITHOUT a fingerprint by
+// every social crawler. Marking it immutable would freeze the social card for
+// a year on every platform that cached it, with no way to push a correction -
+// which is exactly the kind of thing nobody discovers until they need to fix
+// a card.
+func TestFingerprintedAssetsAreImmutableButBareOnesAreNot(t *testing.T) {
+	ts := newTestServer(t)
+
+	cacheHeader := func(path string) string {
+		t.Helper()
+		res, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		res.Body.Close()
+		return res.Header.Get("Cache-Control")
+	}
+
+	if cc := cacheHeader("/static/style.css?v=abcdef123456"); !strings.Contains(cc, "immutable") {
+		t.Errorf("fingerprinted asset: Cache-Control = %q, want immutable", cc)
+	}
+	if cc := cacheHeader("/static/og-image.png"); strings.Contains(cc, "immutable") {
+		t.Errorf("bare asset: Cache-Control = %q, must not be immutable - og:image is fetched without a fingerprint", cc)
+	}
+}
+
 // assertRobotsPolicy checks the policy in both directions, because each
 // direction has its own real failure.
 //

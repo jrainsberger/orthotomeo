@@ -180,6 +180,13 @@ section, .hero, .masthead{padding:72px 80px;border-bottom:1px solid var(--rule)}
 .mcp-code{margin-top:14px}
 .code-label{font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
 
+/* questions - hairline-separated rows, same device as the corpus list below,
+   so the two reference sections at the foot of the page read as a pair */
+.faq{display:flex;flex-direction:column;border-top:1px solid var(--rule)}
+.faq-item{padding:22px 0;border-bottom:1px solid var(--rule)}
+.faq-item h3{font:600 16px/1.4 var(--serif);color:var(--ink);margin:0 0 8px}
+.faq-item p{font:400 15px/1.75 var(--serif);color:var(--body);margin:0;max-width:74ch}
+
 /* corpus */
 .corpus-list{display:flex;flex-direction:column;border-top:1px solid var(--rule)}
 .corpus-row{display:flex;justify-content:space-between;gap:16px;padding:15px 0;border-bottom:1px solid var(--rule);font:400 15px var(--serif)}

@@ -67,6 +67,60 @@
         "Read-only GET JSON API",
         "Every result cited to its edition and source locator"
       ]
+    },
+    {
+          "@type": "FAQPage",
+          "@id": "https://orthotomeo.app/#faq",
+          "mainEntity": [
+                {
+                      "@type": "Question",
+                      "name": "Can I use this with other AI assistants, like ChatGPT?",
+                      "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Yes, if your assistant supports remote MCP servers - the connection is a URL, and it is the same URL for every client. orthotomeo implements the protocol; it does not care which assistant is on the other end. Which clients support remote MCP servers changes often enough that it is worth checking your own rather than trusting a list here. If yours does not, there is a plain GET JSON API that any tool can call."
+                      }
+                },
+                {
+                      "@type": "Question",
+                      "name": "Do I need an account or an API key?",
+                      "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "No. There is no sign-in, no key, and no data collection - the corpus is public-domain and openly licensed text, so there is nothing to gate. The public instance is rate limited per day to keep it available."
+                      }
+                },
+                {
+                      "@type": "Question",
+                      "name": "What happens if my search matches thousands of verses?",
+                      "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "It is refused, with the exact number it would have returned. It is never quietly trimmed to a sample, because a partial concordance that looks complete is worse than no answer - it is the failure the whole engine exists to prevent. Ask for a count first, then narrow."
+                      }
+                },
+                {
+                      "@type": "Question",
+                      "name": "Does it interpret the text, or take a position?",
+                      "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "No. It returns words, grammar, manuscript attestation and where things occur. Textual variants are reported as data for you to weigh, not argued for or against. The reasoning stays yours; the engine's job is to make sure it rests on what the text actually says."
+                      }
+                },
+                {
+                      "@type": "Question",
+                      "name": "Why does the Septuagint sometimes not line up with the English?",
+                      "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Because in places it is a different text, not the same text renumbered. Greek Jeremiah is shorter than the Hebrew and its chapters run in a different order, so for that stretch orthotomeo asserts no verse-level correspondence at all rather than guessing one. You get an explicit note instead of a confident wrong verse."
+                      }
+                },
+                {
+                      "@type": "Question",
+                      "name": "Can I run it myself, or offline?",
+                      "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Yes. The engine is MIT licensed and the source is on GitHub, with command-line and desktop builds besides the web tool. The corpus editions keep their own licences, which are listed below."
+                      }
+                }
+          ]
     }
   ]
 }
@@ -121,6 +175,7 @@
     <nav class="nav">
       <a href="/app/">App</a>
       <a href="/docs">API</a>
+      <a href="#faq">Questions</a>
       <a href="#corpus">Corpus</a>
       <a href="#mcp">MCP</a>
       <a href="https://github.com/jrainsberger/orthotomeo">GitHub</a>
@@ -132,7 +187,8 @@
       <nav class="mnav-links">
         <a href="/app/">App</a>
         <a href="/docs">API</a>
-        <a href="#corpus">Corpus</a>
+        <a href="#faq">Questions</a>
+      <a href="#corpus">Corpus</a>
         <a href="#mcp">MCP</a>
         <a href="https://github.com/jrainsberger/orthotomeo">GitHub</a>
       </nav>
@@ -297,7 +353,7 @@
           <li>Paste the URL on the right and save.</li>
           <li>Ask away - <em>&ldquo;find every place <span class="grc">&#7936;&#947;&#940;&#960;&#951;</span> occurs in the New Testament.&rdquo;</em></li>
         </ol>
-        <p class="mcp-note">Custom connectors need a paid AI plan; the free ChatGPT tier can't add them yet. No account, sign-in, or data collection on orthotomeo's side - it's read-only and public.</p>
+        <p class="mcp-note">Some AI assistants require a paid subscription to connect to MCP. No account, sign-in, or data collection on orthotomeo's side - it's read-only and public.</p>
       </div>
       <div>
         <div class="code-label">Server URL</div>
@@ -307,6 +363,44 @@
           <div class="panel-ink">{ "mcpServers": {<br>&nbsp;&nbsp;"orthotomeo": {<br>&nbsp;&nbsp;&nbsp;&nbsp;"url": "https://orthotomeo.app/mcp"<br>&nbsp;&nbsp;}<br>} }</div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- questions -->
+  <section id="faq">
+    <h2 class="eyebrow">Questions</h2>
+    <div class="faq">
+
+      <div class="faq-item">
+        <h3>Can I use this with other AI assistants, like ChatGPT?</h3>
+        <p>Yes, if your assistant supports remote MCP servers - the connection is a URL, and it is the same URL for every client. orthotomeo implements the protocol; it does not care which assistant is on the other end. Which clients support remote MCP servers changes often enough that it is worth checking your own rather than trusting a list here. If yours does not, there is a plain GET JSON API that any tool can call.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>Do I need an account or an API key?</h3>
+        <p>No. There is no sign-in, no key, and no data collection - the corpus is public-domain and openly licensed text, so there is nothing to gate. The public instance is rate limited per day to keep it available.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>What happens if my search matches thousands of verses?</h3>
+        <p>It is refused, with the exact number it would have returned. It is never quietly trimmed to a sample, because a partial concordance that looks complete is worse than no answer - it is the failure the whole engine exists to prevent. Ask for a count first, then narrow.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>Does it interpret the text, or take a position?</h3>
+        <p>No. It returns words, grammar, manuscript attestation and where things occur. Textual variants are reported as data for you to weigh, not argued for or against. The reasoning stays yours; the engine's job is to make sure it rests on what the text actually says.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>Why does the Septuagint sometimes not line up with the English?</h3>
+        <p>Because in places it is a different text, not the same text renumbered. Greek Jeremiah is shorter than the Hebrew and its chapters run in a different order, so for that stretch orthotomeo asserts no verse-level correspondence at all rather than guessing one. You get an explicit note instead of a confident wrong verse.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>Can I run it myself, or offline?</h3>
+        <p>Yes. The engine is MIT licensed and the source is on GitHub, with command-line and desktop builds besides the web tool. The corpus editions keep their own licences, which are listed below.</p>
+      </div>
+
     </div>
   </section>
 

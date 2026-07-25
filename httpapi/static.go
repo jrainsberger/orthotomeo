@@ -1,9 +1,13 @@
 package httpapi
 
 import (
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"io/fs"
 	"net/http"
+	"path"
+	"sort"
 	"strings"
 
 	"github.com/jrainsberger/orthotomeo/version"
@@ -29,23 +33,69 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 }
 
 // versionPlaceholder is the token every served page substitutes for the
-// running version. It appears in visible copy (the footer) and, more
-// importantly, in the asset URLs: /static/style.css?v=0.2.0.
+// running version. It is now for visible copy only - the footer, and the
+// documented response envelope on /docs; cache-busting moved to
+// assetsPlaceholder below, which keys on content instead.
 //
-// That query string is the cache-buster. The embedded assets are served with
-// a one-hour max-age and their filenames are not content-hashed, so without
-// it a returning visitor keeps last release's CSS and JS for up to an hour
-// after a deploy - which for a redesign means a broken-looking page with no
-// way for them to know why. Stamping the version into the URL makes a
-// release change the URL, so the browser fetches the new file and the old
-// one simply ages out.
-//
-// versionPlaceholder is the token in landing.html that handleLanding
-// replaces with the running version. A placeholder rather than a hardcoded
-// string in the HTML, because a version that has to be edited by hand in a
-// second place is a version that eventually disagrees with the binary - the
-// exact class of drift this whole mechanism exists to remove.
+// A placeholder rather than a hardcoded string in the HTML, because a version
+// that has to be edited by hand in a second place is a version that
+// eventually disagrees with the binary - the exact class of drift this whole
+// mechanism exists to remove.
 const versionPlaceholder = "{{VERSION}}"
+
+// assetsPlaceholder is what the asset URLs use instead of the version.
+//
+// The version alone is the wrong cache key, and it failed twice in one day.
+// Within a release the version does not move, so an edited stylesheet keeps
+// the URL the old one was cached under: the served CSS is correct, the
+// browser holds the previous file for up to an hour, and the page renders as
+// a mix of new markup and old rules. That is a genuinely confusing bug -
+// nothing is wrong on the server, and reloading normally does not fix it.
+// It cost time on the confidence pills, then again on the mobile menu, where
+// new <details> markup met CSS that had never heard of it and the menu
+// appeared on desktop with a disclosure triangle.
+//
+// So the key is the content, not the release: any change to any embedded
+// asset changes the fingerprint and therefore every asset URL. Coarser than
+// per-file hashing - editing app.js re-fetches the CSS too - but the assets
+// here total a few tens of KB, and the property worth having is that a
+// changed file can never be served under an unchanged URL.
+const assetsPlaceholder = "{{ASSETS}}"
+
+// assetFingerprint is a short digest of every embedded static file, computed
+// once at startup. Names are hashed alongside contents, and in sorted order,
+// so the result is deterministic across builds and changes if a file is added
+// or renamed as well as edited.
+var assetFingerprint = computeAssetFingerprint()
+
+func computeAssetFingerprint() string {
+	var names []string
+	err := fs.WalkDir(staticFS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() {
+			names = append(names, p)
+		}
+		return nil
+	})
+	if err != nil {
+		panic("httpapi: cannot walk embedded static assets: " + err.Error())
+	}
+	sort.Strings(names)
+
+	h := sha256.New()
+	for _, n := range names {
+		b, err := fs.ReadFile(staticFS, n)
+		if err != nil {
+			panic("httpapi: cannot read embedded asset " + n + ": " + err.Error())
+		}
+		h.Write([]byte(path.Clean(n)))
+		h.Write([]byte{0})
+		h.Write(b)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}
 
 // handleLanding serves the public front door at "/" - the project's own
 // description, worked example, corpus list, and MCP connection details. The
@@ -77,6 +127,7 @@ func serveVersionedPage(w http.ResponseWriter, name string) {
 	// API envelopes, the MCP tool results - reports the bare version;
 	// version.Revision() stays available for local diagnosis.
 	page := strings.ReplaceAll(string(b), versionPlaceholder, version.Version)
+	page = strings.ReplaceAll(page, assetsPlaceholder, assetFingerprint)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write([]byte(page))
 }
@@ -95,12 +146,15 @@ func servePage(w http.ResponseWriter, name string) {
 }
 
 // staticCacheControl lets a browser reuse an embedded asset for an hour
-// without asking again. Deliberately modest: these filenames are not
-// content-hashed, so a long max-age would strand visitors on stale JS/CSS
-// after a deploy with no way to bust it. An hour removes nearly every repeat
-// request within a session - which is the actual cost being addressed, since
-// each one otherwise wakes the container - while a redeploy is still picked
-// up promptly. Revisit only alongside content-hashed filenames.
+// without asking again. An hour removes nearly every repeat request within a
+// session - the actual cost being addressed, since each one otherwise wakes
+// the container - while a redeploy is still picked up promptly.
+//
+// Now that every asset URL carries a content fingerprint (assetsPlaceholder),
+// a stale file can no longer be served under an unchanged URL, so this could
+// safely go much longer. Left at an hour for now: raising it belongs with T45,
+// which has to answer the same question for /books and /favicon.ico, and those
+// have no URL anyone controls.
 const staticCacheControl = "public, max-age=3600"
 
 // cacheStatic sets that policy on the embedded asset routes. Without it every

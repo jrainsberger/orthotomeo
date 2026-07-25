@@ -435,13 +435,11 @@ func TestLandingSocialCardResolves(t *testing.T) {
 	}
 }
 
-// TestAssetURLsAreVersioned guards the cache-buster. The embedded assets are
-// served with a one-hour max-age and filenames that are not content-hashed,
-// so without a version in the URL a returning visitor keeps the previous
-// release's CSS and JS for up to an hour after a deploy - which after a
-// redesign means a broken-looking page they cannot diagnose or fix. This was
-// hit for real: a stylesheet change appeared to have no effect because the
-// browser never re-fetched it.
+// TestAssetURLsAreVersioned guards the weaker half of the cache-buster: that
+// every .css/.js reference carries a ?v= at all. What that key IS - a content
+// fingerprint, not the release version - is asserted by
+// TestAssetURLsAreContentFingerprinted below, which subsumes this one. Kept
+// as the cheap structural check; fold it in if it ever gets in the way.
 func TestAssetURLsAreVersioned(t *testing.T) {
 	ts := newTestServer(t)
 	for _, path := range []string{"/", "/app/", "/docs"} {
@@ -572,6 +570,65 @@ func TestRobotsTxtPolicy(t *testing.T) {
 				t.Fatalf("read body: %v", err)
 			}
 			assertRobotsPolicy(t, string(body))
+		})
+	}
+}
+
+// TestAssetURLsAreContentFingerprinted guards the cache-busting scheme.
+//
+// This is a regression test for a bug that landed twice in one day: asset URLs
+// were keyed on the release version, which does not move while the CSS is
+// being edited, so the browser kept serving the previous stylesheet against
+// freshly changed markup. Nothing looks wrong server-side, which is what makes
+// it expensive - the second occurrence presented as a mobile menu appearing on
+// desktop with a disclosure triangle, because new <details> markup met CSS
+// that had never heard of it.
+//
+// Two properties matter and both are asserted: every asset URL carries a
+// fingerprint, and that fingerprint is NOT the version (which is what made the
+// old scheme silently wrong within a release).
+func TestAssetURLsAreContentFingerprinted(t *testing.T) {
+	assetRe := regexp.MustCompile(`(?:href|src)="(/static/[^"?]+)\?v=([^"]*)"`)
+	for _, page := range []string{"/", "/app/", "/docs"} {
+		t.Run(page, func(t *testing.T) {
+			ts := newTestServer(t)
+			res, err := http.Get(ts.URL + page)
+			if err != nil {
+				t.Fatalf("GET %s: %v", page, err)
+			}
+			defer res.Body.Close()
+			body, err := io.ReadAll(res.Body)
+			if err != nil {
+				t.Fatalf("read %s: %v", page, err)
+			}
+			html := string(body)
+			if strings.Contains(html, "{{") {
+				t.Errorf("%s served with an unsubstituted placeholder", page)
+			}
+
+			matches := assetRe.FindAllStringSubmatch(html, -1)
+			if len(matches) == 0 {
+				t.Fatalf("%s references no versioned /static/ asset", page)
+			}
+			for _, m := range matches {
+				assetPath, key := m[1], m[2]
+				if key == version.Version {
+					t.Errorf("%s is keyed on the version - it will not change when the file does", assetPath)
+				}
+				if len(key) != 12 {
+					t.Errorf("%s?v=%q is not a 12-char fingerprint", assetPath, key)
+				}
+				// The URL in the page must actually resolve, or the
+				// cache-busting is busting the asset itself.
+				ares, err := http.Get(ts.URL + assetPath + "?v=" + key)
+				if err != nil {
+					t.Fatalf("GET %s: %v", assetPath, err)
+				}
+				ares.Body.Close()
+				if ares.StatusCode != http.StatusOK {
+					t.Errorf("%s = %d, want 200", assetPath, ares.StatusCode)
+				}
+			}
 		})
 	}
 }

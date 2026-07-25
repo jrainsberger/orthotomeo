@@ -20,7 +20,13 @@ code{
 .code{white-space:pre;overflow-x:auto;font-size:13px;line-height:1.7}
 
 /* endpoint / tool tables */
-table.api{width:100%;border-collapse:collapse;margin-bottom:22px}
+/* The parameter tables have an irreducible minimum width - a name column, a
+   type, and a description - and on a phone that is wider than the screen.
+   Without this they were clipped by the page rather than scrolled, so the
+   description column simply could not be read. Scrolling the table inside its
+   own box keeps the page itself from moving sideways. */
+.tbl-scroll{overflow-x:auto;margin-bottom:22px;-webkit-overflow-scrolling:touch}
+table.api{width:100%;border-collapse:collapse}
 table.api thead tr{background:var(--panel);border-bottom:1px solid var(--rule)}
 table.api th{
   font:600 11px var(--serif);letter-spacing:.08em;text-transform:uppercase;

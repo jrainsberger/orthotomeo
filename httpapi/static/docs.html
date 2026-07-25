@@ -96,7 +96,7 @@
     <div class="eyebrow">HTTP API</div>
     <p class="para">All endpoints are <code>GET</code>. There is no mutation surface of any kind. A book may be a USFM code or a full English name, in any case (<code>MAT</code>, <code>mat</code>, <code>Matthew</code>).</p>
 
-    <table class="api">
+    <div class="tbl-scroll"><table class="api">
       <thead><tr><th>Endpoint</th><th>Parameters</th><th>Returns</th></tr></thead>
       <tbody>
         <tr>
@@ -140,7 +140,7 @@
           <td>The canonical 66-book registry with every accepted name variant.</td>
         </tr>
       </tbody>
-    </table>
+    </table></div>
 
     <div class="paramdefs">
       <div><code>editions</code><span>Comma-separated verse-text editions: <code>KJV</code>, <code>ASV</code>, <code>WEB</code>, <code>BSB</code>, <code>Brenton</code>.</span></div>
@@ -158,7 +158,7 @@
     <div class="eyebrow">MCP tools</div>
     <p class="para">Twelve tools over the same engine. Connect a client to <code>https://orthotomeo.app/mcp</code> - see <a href="/#mcp">the setup steps</a>.</p>
 
-    <table class="api">
+    <div class="tbl-scroll"><table class="api">
       <thead><tr><th>Tool</th><th>Expects</th><th>Does</th></tr></thead>
       <tbody>
         <tr><td><code>resolve_ref</code></td><td><code>book</code> <code>chapter</code> <code>verse</code></td><td>Reports where one canonical reference lives in every edition, and where it does not exist. Absence is data, not an error.</td></tr>
@@ -174,7 +174,7 @@
         <tr><td><code>lexicon_lookup</code></td><td><code>dstrong</code></td><td>One lexicon entry.</td></tr>
         <tr><td><code>cite</code></td><td><code>citations[]</code></td><td>Renders citations as fully-attributed Markdown for pasting into notes.</td></tr>
       </tbody>
-    </table>
+    </table></div>
   </section>
 
   <!-- ============ LIMITS ============ -->

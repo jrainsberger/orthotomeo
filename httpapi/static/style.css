@@ -56,7 +56,11 @@ a:hover { color: var(--rust-dk); text-decoration: underline; }
 }
 
 /* ---- the floating page ---- */
-.stage { position: relative; }
+/* overflow-x:clip because .stage::before below is deliberately 30px wider than
+   the sheet on each side. Below the page's max width the sheet fills the
+   viewport and that overhang becomes horizontal page scroll. clip rather than
+   hidden: hidden would force overflow-y to auto and make .stage a scroller. */
+.stage { position: relative; overflow-x: clip; }
 .stage::before {
   content: "";
   position: absolute; top: 0; bottom: 0; left: 50%;

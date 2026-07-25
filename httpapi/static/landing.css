@@ -19,7 +19,14 @@ h1,h2,p{margin:0}
 /* the central "page" floating on the desk, with a grainy drop shadow -
    a silhouette blurred, dithered by noise, and placed behind the sheet so
    it reads as toner settling into the desk rather than a smooth CSS blur */
-.stage{position:relative}
+/* clip, because the shadow below is deliberately 30px wider than the sheet on
+   each side. Once the viewport is narrower than the 1040px page, the sheet
+   fills it and that overhang becomes 30px of horizontal page scroll - at every
+   width under desktop, not just on phones. Clipping it costs nothing: the
+   spill is decorative and only reads at all when there is desk visible beside
+   the page. overflow-x:clip rather than hidden - hidden would force overflow-y
+   to auto and make .stage a scroll container. */
+.stage{position:relative;overflow-x:clip}
 .stage::before{content:"";position:absolute;top:0;bottom:0;left:50%;transform:translateX(-50%);
   width:1100px;max-width:calc(100% + 60px);background:#2a2420;filter:url(#grain-shadow);z-index:0}
 .page{position:relative;z-index:1;max-width:1040px;margin:0 auto;background:var(--paper) var(--grain);
@@ -97,7 +104,14 @@ section, .hero, .masthead{padding:72px 80px;border-bottom:1px solid var(--rule)}
 .grc{font-family:var(--serif)}
 .heb{font-family:'Noto Serif Hebrew',var(--serif)}
 .panel-ink{background:var(--ink);border-radius:4px;padding:22px 24px;font:400 13.5px/1.8 var(--mono);
-  color:#e8dfc9;box-shadow:inset 0 1px 4px rgba(0,0,0,.35);position:relative}
+  color:#e8dfc9;box-shadow:inset 0 1px 4px rgba(0,0,0,.35);position:relative;
+  /* These hold monospace strings with no break opportunity - an attestation
+     list (NA28+NA27+Tyn+...) and JSON indented with non-breaking spaces.
+     Wrapping them mid-token would misrepresent the value being copied, so
+     the panel scrolls its own overflow instead. min-width:0 is the load
+     bearing half: as a grid child it would otherwise refuse to shrink below
+     that content and push the whole page sideways. */
+  min-width:0;overflow-x:auto}
 /* grainy shadow beneath each ink panel - ink settling into the paper.
    diffuse, and fading vertically via a gradient source */
 .panel-ink::after{content:"";position:absolute;left:6px;right:6px;bottom:-10px;height:48px;
@@ -140,8 +154,30 @@ section, .hero, .masthead{padding:72px 80px;border-bottom:1px solid var(--rule)}
 @media (max-width:820px){
   .masthead,.hero,section,.triad-wrap,.foot{padding-left:28px;padding-right:28px}
   .nav{display:none}
-  .ways-grid,.triad,.why-grid,.we-turn,.mcp-steps{grid-template-columns:1fr}
-  .we-turn{gap:20px}
+  /* .we-row is the grid here - .we-turn is its non-grid wrapper, so listing
+     the wrapper left the answer/panel split two-column at every width and
+     the ink panels overflowed the page. */
+  .ways-grid,.triad,.why-grid,.we-row,.mcp-steps{grid-template-columns:1fr}
+  .we-row{gap:20px}
+  /* Grid and flex children default to min-width:auto, which means "never
+     shrink below my content". Any long token then widens the whole page. */
+  .we-row>*,.mcp-steps>*,.ways-grid>*,.why-grid>*{min-width:0}
+}
+
+/* Phones. The page padding and the monospace panels are the two things that
+   stop fitting first; 320px (iPhone SE) is the width being held. */
+@media (max-width:520px){
+  .masthead,.hero,section,.triad-wrap,.foot{padding-left:20px;padding-right:20px}
+  .panel-ink{padding:16px 18px;font-size:12.5px}
+  .panel-url{font-size:13.5px;overflow-wrap:anywhere}
+  .cta-row{flex-wrap:wrap}
+  .btn{width:100%;text-align:center}
+  /* The licence sits opposite its source on one line, held together by
+     white-space:nowrap. There is no room for both columns on a phone, and
+     nowrap means the row cannot wrap out of the problem - it just widens the
+     page. Stack them and let the licence break normally. */
+  .corpus-row{flex-direction:column;gap:2px}
+  .corpus-row .lic{white-space:normal;font-size:13.5px}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 

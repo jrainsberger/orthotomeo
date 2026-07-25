@@ -236,6 +236,10 @@ section, .hero, .masthead{padding:72px 80px;border-bottom:1px solid var(--rule)}
 .faq-item p{font:400 15px/1.75 var(--serif);color:var(--body);margin:0;max-width:74ch}
 
 /* corpus */
+/* Why these editions and not others (T52). Sits above the list so the
+   licence column below reads as a consequence of a stated rule rather
+   than as trivia. */
+.corpus-note{font:400 16px/1.65 var(--serif);color:var(--body);max-width:760px;margin:0 0 28px}
 .corpus-list{display:flex;flex-direction:column;border-top:1px solid var(--rule)}
 .corpus-row{display:flex;justify-content:space-between;gap:16px;padding:15px 0;border-bottom:1px solid var(--rule);font:400 15px var(--serif)}
 .corpus-row .lic{color:var(--muted);white-space:nowrap}

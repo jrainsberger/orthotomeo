@@ -43,12 +43,59 @@ const (
 // tries to step through two numbering systems at once.
 const canonicalVersification = "canonical"
 
+// The two walk queries are written out in full rather than assembled from
+// fragments, because the parts that differ are the comparison operator and
+// the sort direction, and neither can be a bound parameter.
+//
+// That matters more than it looks. A placeholder binds a *value*, not
+// syntax: `ORDER BY ?` is accepted by SQLite and silently sorts by a
+// constant - the same value for every row - so the ordering quietly becomes
+// arbitrary rather than failing. That is exactly the T47 bug in a new
+// costume, and it would pass any test whose fixture happened to be inserted
+// in the right order. An operator cannot be bound at all.
+//
+// So the choice is string-building or two literals, and two literals win:
+// nothing user-supplied can reach the statement text by construction, which
+// beats a reader having to trace each interpolated variable back to an enum
+// to satisfy themselves it is safe.
+//
+// The corpus filter stays in both, guarded by an empty-string check so one
+// statement serves the canonical and corpus-scoped walks. Binding it rather
+// than concatenating it is what keeps the count at two.
+const (
+	nextQuery = `
+		SELECT b.code, v.chapter, v.verse
+		FROM verses v
+		JOIN books b ON b.id = v.book_id
+		WHERE v.versification = ?
+		  AND (b.sort_order, v.chapter, v.verse) > (?, ?, ?)
+		  AND (? = '' OR EXISTS (
+		        SELECT 1 FROM words w
+		        WHERE w.verse_id = v.id
+		          AND w.source_id = (SELECT id FROM sources WHERE code = ?)))
+		ORDER BY b.sort_order ASC, v.chapter ASC, v.verse ASC
+		LIMIT 1`
+
+	prevQuery = `
+		SELECT b.code, v.chapter, v.verse
+		FROM verses v
+		JOIN books b ON b.id = v.book_id
+		WHERE v.versification = ?
+		  AND (b.sort_order, v.chapter, v.verse) < (?, ?, ?)
+		  AND (? = '' OR EXISTS (
+		        SELECT 1 FROM words w
+		        WHERE w.verse_id = v.id
+		          AND w.source_id = (SELECT id FROM sources WHERE code = ?)))
+		ORDER BY b.sort_order DESC, v.chapter DESC, v.verse DESC
+		LIMIT 1`
+)
+
 // Canonical returns the reference immediately before or after ref on the
 // canonical spine, or nil if there is none (the very first or very last
 // verse). Ordering is canonical book order, then chapter, then verse - the
 // same tuple the concordance sorts by.
 func Canonical(db *sql.DB, ref retriever.Ref, dir Direction) (*retriever.Ref, error) {
-	return step(db, ref, dir, "", nil)
+	return step(db, ref, dir, "")
 }
 
 // InCorpus returns the nearest reference in the given direction that the
@@ -63,22 +110,19 @@ func InCorpus(db *sql.DB, ref retriever.Ref, dir Direction, corpus string) (*ret
 	if corpus == "" {
 		return nil, fmt.Errorf("neighbour.InCorpus: empty corpus")
 	}
-	const filter = `
-		AND EXISTS (
-			SELECT 1 FROM words w
-			WHERE w.verse_id = v.id
-			  AND w.source_id = (SELECT id FROM sources WHERE code = ?)
-		)`
-	return step(db, ref, dir, filter, []any{corpus})
+	return step(db, ref, dir, corpus)
 }
 
 // step is the shared walk. The comparison is a lexicographic tuple
 // (book order, chapter, verse) expressed as a SQL row-value comparison, so
-// one indexed scan finds the answer rather than the caller looping.
-func step(db *sql.DB, ref retriever.Ref, dir Direction, extraFilter string, extraArgs []any) (*retriever.Ref, error) {
-	cmp, order := ">", "ASC"
+// one scan finds the answer rather than the caller looping.
+//
+// corpus == "" means the canonical spine; the queries above disable their
+// own words filter on an empty string, so the same statement serves both.
+func step(db *sql.DB, ref retriever.Ref, dir Direction, corpus string) (*retriever.Ref, error) {
+	query := nextQuery
 	if dir == Prev {
-		cmp, order = "<", "DESC"
+		query = prevQuery
 	}
 
 	// The anchor's own position. A reference the spine does not contain has
@@ -98,24 +142,16 @@ func step(db *sql.DB, ref retriever.Ref, dir Direction, extraFilter string, extr
 		return nil, fmt.Errorf("neighbour anchor %s: %w", ref, err)
 	}
 
-	query := fmt.Sprintf(`
-		SELECT b.code, v.chapter, v.verse
-		FROM verses v JOIN books b ON b.id = v.book_id
-		WHERE v.versification = ?
-		  AND (b.sort_order, v.chapter, v.verse) %s (?, ?, ?)%s
-		ORDER BY b.sort_order %s, v.chapter %s, v.verse %s
-		LIMIT 1`, cmp, extraFilter, order, order, order)
-
-	args := append([]any{canonicalVersification, anchorOrder, anchorChapter, anchorVerse}, extraArgs...)
-
 	var out retriever.Ref
-	err = db.QueryRow(query, args...).Scan(&out.Book, &out.Chapter, &out.Verse)
+	err = db.QueryRow(query,
+		canonicalVersification, anchorOrder, anchorChapter, anchorVerse, corpus, corpus,
+	).Scan(&out.Book, &out.Chapter, &out.Verse)
 	if err == sql.ErrNoRows {
 		// No neighbour in this direction. Absence, not failure.
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("neighbour %s of %s: %w", order, ref, err)
+		return nil, fmt.Errorf("neighbour of %s (dir %d): %w", ref, dir, err)
 	}
 	return &out, nil
 }

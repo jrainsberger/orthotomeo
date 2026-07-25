@@ -180,14 +180,13 @@
   <!-- ============ LIMITS ============ -->
   <section id="limits" class="tint">
     <div class="eyebrow">Limits on the public instance</div>
-    <p class="para">The hosted instance is public, unauthenticated, and cost-bounded. Local builds (CLI, desktop, self-hosted web) have no caps at all.</p>
+    <p class="para">The hosted instance is public and unauthenticated, so it runs with these bounds. Run it yourself and there are none - see below.</p>
     <div class="limits">
       <div><strong>60</strong><span>engine queries per hour, per IP</span></div>
       <div><strong>2,000</strong><span>per day, all callers</span></div>
       <div><strong>2,000</strong><span>occurrences in one concordance result</span></div>
     </div>
-    <p class="para">Only requests that reach the engine draw on that budget. Page loads, static assets, <code>/books</code>, MCP handshakes and 404 probes are free.</p>
-    <p class="para">The two bounds do different jobs: the rate limit caps how <em>often</em> you can ask, the result cap caps how <em>expensive</em> one ask can be. A query over the result cap is refused with the exact match count - never silently truncated, which would break complete-or-fail. Call <code>count</code> first for a broad query; it is never capped, because it returns numbers rather than citations.</p>
+    <p class="para">A query over the result cap is refused with the exact match count - never silently truncated, which would break complete-or-fail. Call <code>count</code> first for a broad query; it is never capped, because it returns numbers rather than citations.</p>
     <div class="code-label">A refusal</div>
     <div class="panel-ink code">{
   "error": "that query matches 20705 occurrences, more than this instance
@@ -196,6 +195,31 @@
   "matched": 20705,
   "limit": 2000
 }</div>
+  </section>
+
+  <!-- ============ RUN IT YOURSELF ============ -->
+  <section id="local">
+    <div class="eyebrow">Run it yourself</div>
+    <p class="para">The engine is open source and builds from one repository. A local build reads the same corpus with no rate limit and no result cap, so a study that genuinely needs every occurrence of a common word belongs there.</p>
+    <div class="ways-grid">
+      <div class="way">
+        <div class="way-head"><h3>Command line</h3></div>
+        <p>Look up verses, run concordances, parse, and check attestation from a terminal. Every subcommand also takes <code>--json</code> for the same envelope the API returns.</p>
+      </div>
+      <div class="way">
+        <div class="way-head"><h3>Desktop app</h3></div>
+        <p>A native launcher that starts the engine locally and opens this same interface in your browser. Nothing leaves your machine.</p>
+      </div>
+      <div class="way">
+        <div class="way-head"><h3>MCP server</h3></div>
+        <p>Run the twelve tools locally against your own database instead of the hosted instance.</p>
+      </div>
+      <div class="way">
+        <div class="way-head"><h3>Go library</h3></div>
+        <p>Import the engine package directly and embed it in your own program.</p>
+      </div>
+    </div>
+    <p class="para para-spaced">You supply the corpus files yourself - each is separately licensed, and the repository documents exactly what is needed and where it goes. <a href="https://github.com/jrainsberger/orthotomeo">Build instructions are on GitHub</a>.</p>
   </section>
 
   <div class="foot">

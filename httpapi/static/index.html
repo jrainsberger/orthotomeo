@@ -86,15 +86,19 @@
       <option value="define">define</option>
     </select>
 
-    <span class="field" data-field="book"><label class="field-label" for="f-book">Book</label><input id="f-book" type="text" name="book" placeholder="MAT" list="books" autocomplete="off" /></span>
-    <span class="field" data-field="chapter"><label class="field-label" for="f-chapter">Chapter</label><input id="f-chapter" type="text" name="chapter" size="4" /></span>
-    <span class="field" data-field="verse"><label class="field-label" for="f-verse">Verse</label><input id="f-verse" type="text" name="verse" size="4" /></span>
+    <!-- Defaults are real values, not placeholders (T49). Before this, a
+         first-time visitor who pressed Search got an error as their first
+         experience of the engine; now an untouched form returns Matthew 1:1
+         in the KJV, so the tool demonstrates itself on arrival. -->
+    <span class="field" data-field="book"><label class="field-label" for="f-book">Book</label><input id="f-book" type="text" name="book" value="MAT" placeholder="MAT" list="books" autocomplete="off" /></span>
+    <span class="field" data-field="chapter"><label class="field-label" for="f-chapter">Chapter</label><input id="f-chapter" type="text" name="chapter" value="1" size="4" /></span>
+    <span class="field" data-field="verse"><label class="field-label" for="f-verse">Verse</label><input id="f-verse" type="text" name="verse" value="1" size="4" /></span>
     <span class="field" data-field="word"><label class="field-label" for="f-word">Word #</label><input id="f-word" type="text" name="word" placeholder="optional" size="6" /></span>
 
-    <span class="field" data-field="start_chapter"><label class="field-label" for="f-sc">Start ch</label><input id="f-sc" type="text" name="start_chapter" size="6" /></span>
-    <span class="field" data-field="start_verse"><label class="field-label" for="f-sv">Start vs</label><input id="f-sv" type="text" name="start_verse" size="6" /></span>
-    <span class="field" data-field="end_chapter"><label class="field-label" for="f-ec">End ch</label><input id="f-ec" type="text" name="end_chapter" size="6" /></span>
-    <span class="field" data-field="end_verse"><label class="field-label" for="f-ev">End vs</label><input id="f-ev" type="text" name="end_verse" size="6" /></span>
+    <span class="field" data-field="start_chapter"><label class="field-label" for="f-sc">Start ch</label><input id="f-sc" type="text" name="start_chapter" value="1" size="6" /></span>
+    <span class="field" data-field="start_verse"><label class="field-label" for="f-sv">Start vs</label><input id="f-sv" type="text" name="start_verse" value="1" size="6" /></span>
+    <span class="field" data-field="end_chapter"><label class="field-label" for="f-ec">End ch</label><input id="f-ec" type="text" name="end_chapter" value="1" size="6" /></span>
+    <span class="field" data-field="end_verse"><label class="field-label" for="f-ev">End vs</label><input id="f-ev" type="text" name="end_verse" value="1" size="6" /></span>
 
     <span class="field" data-field="editions">
       <label class="field-label">Editions</label>

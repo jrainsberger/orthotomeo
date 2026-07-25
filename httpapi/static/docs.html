@@ -16,9 +16,9 @@
 
 <svg class="svg-defs" aria-hidden="true">
   <filter id="grain-shadow" x="-30%" y="-20%" width="160%" height="170%" color-interpolation-filters="sRGB">
-    <feGaussianBlur in="SourceAlpha" stdDeviation="20" result="blur"/>
+    <feGaussianBlur in="SourceAlpha" stdDeviation="50" result="blur"/>
     <feOffset in="blur" dx="0" dy="16" result="off"/>
-    <feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="1" seed="4" result="n"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="1" seed="4" result="n"/>
     <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 6 -2.6" result="grain"/>
     <feComposite in="off" in2="grain" operator="in" result="gs"/>
     <feColorMatrix in="gs" type="matrix" values="0 0 0 0 0.16  0 0 0 0 0.14  0 0 0 0 0.12  0 0 0 0.37 0"/>
@@ -46,6 +46,18 @@
       <a href="#mcp-tools">MCP</a>
       <a href="https://github.com/jrainsberger/orthotomeo">GitHub</a>
     </nav>
+    <details class="mnav">
+      <summary aria-label="Menu">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+      </summary>
+      <nav class="mnav-links">
+        <a href="/">Home</a>
+        <a href="/app/">App</a>
+        <a href="#http">HTTP</a>
+        <a href="#mcp-tools">MCP</a>
+        <a href="https://github.com/jrainsberger/orthotomeo">GitHub</a>
+      </nav>
+    </details>
   </div>
 
   <section class="docs-head">
@@ -100,44 +112,44 @@
       <thead><tr><th>Endpoint</th><th>Parameters</th><th>Returns</th></tr></thead>
       <tbody>
         <tr>
-          <td><code>/verse</code></td>
-          <td><code>book</code> <code>chapter</code> <code>verse</code> <code>editions</code></td>
-          <td>Verbatim text for one reference, one citation per requested edition.</td>
+          <td data-label="Endpoint"><code>/verse</code></td>
+          <td data-label="Parameters"><code>book</code> <code>chapter</code> <code>verse</code> <code>editions</code></td>
+          <td data-label="Returns">Verbatim text for one reference, one citation per requested edition.</td>
         </tr>
         <tr>
-          <td><code>/passage</code></td>
-          <td><code>book</code> <code>start_chapter</code> <code>start_verse</code> <code>end_chapter</code> <code>end_verse</code> <code>editions</code></td>
-          <td>The same, for a contiguous range within one book. Verse boundaries preserved, never concatenated.</td>
+          <td data-label="Endpoint"><code>/passage</code></td>
+          <td data-label="Parameters"><code>book</code> <code>start_chapter</code> <code>start_verse</code> <code>end_chapter</code> <code>end_verse</code> <code>editions</code></td>
+          <td data-label="Returns">The same, for a contiguous range within one book. Verse boundaries preserved, never concatenated.</td>
         </tr>
         <tr>
-          <td><code>/concord</code></td>
-          <td><code>query</code> <code>corpus</code> <code>by</code> <code>phrase</code> <code>window</code></td>
-          <td>Every occurrence of a lemma, dStrong, or surface form - or of a phrase, with <code>window</code> words allowed between tokens (<code>0</code> = adjacent).</td>
+          <td data-label="Endpoint"><code>/concord</code></td>
+          <td data-label="Parameters"><code>query</code> <code>corpus</code> <code>by</code> <code>phrase</code> <code>window</code></td>
+          <td data-label="Returns">Every occurrence of a lemma, dStrong, or surface form - or of a phrase, with <code>window</code> words allowed between tokens (<code>0</code> = adjacent).</td>
         </tr>
         <tr>
-          <td><code>/parse</code></td>
-          <td><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td>
-          <td>dStrong and expanded morphology for every word in a verse, or one word if <code>word</code> is given.</td>
+          <td data-label="Endpoint"><code>/parse</code></td>
+          <td data-label="Parameters"><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td>
+          <td data-label="Returns">dStrong and expanded morphology for every word in a verse, or one word if <code>word</code> is given.</td>
         </tr>
         <tr>
-          <td><code>/attest</code></td>
-          <td><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td>
-          <td>Manuscript attestation as neutral data - the Type code and the editions that carry each word.</td>
+          <td data-label="Endpoint"><code>/attest</code></td>
+          <td data-label="Parameters"><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td>
+          <td data-label="Returns">Manuscript attestation as neutral data - the Type code and the editions that carry each word.</td>
         </tr>
         <tr>
-          <td><code>/interlinear</code></td>
-          <td><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td>
-          <td>Row-aligned original text, transliteration, lemma, gloss, and grammar. Returns <code>words</code> rather than <code>citations</code>.</td>
+          <td data-label="Endpoint"><code>/interlinear</code></td>
+          <td data-label="Parameters"><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td>
+          <td data-label="Returns">Row-aligned original text, transliteration, lemma, gloss, and grammar. Returns <code>words</code> rather than <code>citations</code>.</td>
         </tr>
         <tr>
-          <td><code>/define</code></td>
-          <td><code>dstrong</code></td>
-          <td>One lexicon entry: lemma, transliteration, gloss, and definition where licensing permits.</td>
+          <td data-label="Endpoint"><code>/define</code></td>
+          <td data-label="Parameters"><code>dstrong</code></td>
+          <td data-label="Returns">One lexicon entry: lemma, transliteration, gloss, and definition where licensing permits.</td>
         </tr>
         <tr>
-          <td><code>/books</code></td>
-          <td>none</td>
-          <td>The canonical 66-book registry with every accepted name variant.</td>
+          <td data-label="Endpoint"><code>/books</code></td>
+          <td data-label="Parameters">none</td>
+          <td data-label="Returns">The canonical 66-book registry with every accepted name variant.</td>
         </tr>
       </tbody>
     </table></div>
@@ -161,18 +173,18 @@
     <div class="tbl-scroll"><table class="api">
       <thead><tr><th>Tool</th><th>Expects</th><th>Does</th></tr></thead>
       <tbody>
-        <tr><td><code>resolve_ref</code></td><td><code>book</code> <code>chapter</code> <code>verse</code></td><td>Reports where one canonical reference lives in every edition, and where it does not exist. Absence is data, not an error.</td></tr>
-        <tr><td><code>get_verse</code></td><td><code>book</code> <code>chapter</code> <code>verse</code> <code>editions[]</code></td><td>Verbatim text with provenance, one citation per requested edition.</td></tr>
-        <tr><td><code>get_passage</code></td><td><code>book</code> <code>start_chapter</code> <code>start_verse</code> <code>end_chapter</code> <code>end_verse</code> <code>editions[]</code></td><td>The same across a contiguous single-book range.</td></tr>
-        <tr><td><code>concord_lemma</code></td><td><code>query</code> <code>corpus</code> <code>by</code></td><td>Complete-or-fail concordance for a lemma or Strong's number. Route lookups here rather than recalling occurrences.</td></tr>
-        <tr><td><code>concord_phrase</code></td><td><code>tokens[]</code> <code>corpus</code> <code>window</code></td><td>Every verse where the ordered lemmas co-occur within <code>window</code> words.</td></tr>
-        <tr><td><code>count</code></td><td><code>query</code> <code>corpus</code></td><td>Occurrence tally, total and per book, for the identical query <code>concord_lemma</code> would match. Never capped.</td></tr>
-        <tr><td><code>parse</code></td><td><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td><td>dStrong plus expanded morphology. LXX corpora carry no morphology and are always flagged.</td></tr>
-        <tr><td><code>lemmatize</code></td><td><code>book</code> <code>chapter</code> <code>verse</code> <code>corpus</code></td><td>The ordered lemma list for a verse. Words with no lemma are omitted, never invented.</td></tr>
-        <tr><td><code>attestation</code></td><td><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td><td>Manuscript attestation as neutral text-critical data.</td></tr>
-        <tr><td><code>interlinear</code></td><td><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td><td>Row-aligned original, transliteration, gloss, and grammar.</td></tr>
-        <tr><td><code>lexicon_lookup</code></td><td><code>dstrong</code></td><td>One lexicon entry.</td></tr>
-        <tr><td><code>cite</code></td><td><code>citations[]</code></td><td>Renders citations as fully-attributed Markdown for pasting into notes.</td></tr>
+        <tr><td data-label="Tool"><code>resolve_ref</code></td><td data-label="Expects"><code>book</code> <code>chapter</code> <code>verse</code></td><td data-label="Does">Reports where one canonical reference lives in every edition, and where it does not exist. Absence is data, not an error.</td></tr>
+        <tr><td data-label="Tool"><code>get_verse</code></td><td data-label="Expects"><code>book</code> <code>chapter</code> <code>verse</code> <code>editions[]</code></td><td data-label="Does">Verbatim text with provenance, one citation per requested edition.</td></tr>
+        <tr><td data-label="Tool"><code>get_passage</code></td><td data-label="Expects"><code>book</code> <code>start_chapter</code> <code>start_verse</code> <code>end_chapter</code> <code>end_verse</code> <code>editions[]</code></td><td data-label="Does">The same across a contiguous single-book range.</td></tr>
+        <tr><td data-label="Tool"><code>concord_lemma</code></td><td data-label="Expects"><code>query</code> <code>corpus</code> <code>by</code></td><td data-label="Does">Complete-or-fail concordance for a lemma or Strong's number. Route lookups here rather than recalling occurrences.</td></tr>
+        <tr><td data-label="Tool"><code>concord_phrase</code></td><td data-label="Expects"><code>tokens[]</code> <code>corpus</code> <code>window</code></td><td data-label="Does">Every verse where the ordered lemmas co-occur within <code>window</code> words.</td></tr>
+        <tr><td data-label="Tool"><code>count</code></td><td data-label="Expects"><code>query</code> <code>corpus</code></td><td data-label="Does">Occurrence tally, total and per book, for the identical query <code>concord_lemma</code> would match. Never capped.</td></tr>
+        <tr><td data-label="Tool"><code>parse</code></td><td data-label="Expects"><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td><td data-label="Does">dStrong plus expanded morphology. LXX corpora carry no morphology and are always flagged.</td></tr>
+        <tr><td data-label="Tool"><code>lemmatize</code></td><td data-label="Expects"><code>book</code> <code>chapter</code> <code>verse</code> <code>corpus</code></td><td data-label="Does">The ordered lemma list for a verse. Words with no lemma are omitted, never invented.</td></tr>
+        <tr><td data-label="Tool"><code>attestation</code></td><td data-label="Expects"><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td><td data-label="Does">Manuscript attestation as neutral text-critical data.</td></tr>
+        <tr><td data-label="Tool"><code>interlinear</code></td><td data-label="Expects"><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td><td data-label="Does">Row-aligned original, transliteration, gloss, and grammar.</td></tr>
+        <tr><td data-label="Tool"><code>lexicon_lookup</code></td><td data-label="Expects"><code>dstrong</code></td><td data-label="Does">One lexicon entry.</td></tr>
+        <tr><td data-label="Tool"><code>cite</code></td><td data-label="Expects"><code>citations[]</code></td><td data-label="Does">Renders citations as fully-attributed Markdown for pasting into notes.</td></tr>
       </tbody>
     </table></div>
   </section>

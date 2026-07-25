@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
-<title>orthotomeo - see every place a word appears in scripture</title>
-<meta name="description" content="Look up any word in the Greek New Testament, Hebrew Old Testament, or Septuagint and see every place it occurs, with its grammar and the manuscripts behind it.">
+<title>orthotomeo - a cited scripture corpus for AI-assisted study</title>
+<meta name="description" content="Greek New Testament, Hebrew Old Testament and Septuagint, fully cited. Connect it to Claude over MCP so an assistant retrieves the text instead of recalling it.">
 <link rel="canonical" href="https://orthotomeo.app/">
 <meta name="theme-color" content="#f4eee1">
 
@@ -13,15 +13,15 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="orthotomeo">
 <meta property="og:url" content="https://orthotomeo.app/">
-<meta property="og:title" content="orthotomeo - see every place a word appears in scripture">
-<meta property="og:description" content="Look up a Greek or Hebrew word and see every place it appears in scripture, with its grammar and the manuscripts behind it. Every result shows the verse it came from. Nothing is paraphrased or guessed.">
+<meta property="og:title" content="orthotomeo - a cited scripture corpus for AI-assisted study">
+<meta property="og:description" content="Every occurrence of a word in the Greek, Hebrew or Septuagint scriptures, cited to its edition and its manuscripts. Use it in the browser, or connect it to Claude so the answers are retrieved, never remembered.">
 <meta property="og:image" content="https://orthotomeo.app/static/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Greek word logos with its Strong's number, grammar, manuscript attestation, and source locator - one of its 332 occurrences in the Greek New Testament.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="orthotomeo - see every place a word appears in scripture">
-<meta name="twitter:description" content="Look up a Greek or Hebrew word and see every place it appears in scripture, with its grammar and the manuscripts behind it. Every result shows the verse it came from. Nothing is paraphrased or guessed.">
+<meta name="twitter:title" content="orthotomeo - a cited scripture corpus for AI-assisted study">
+<meta name="twitter:description" content="Every occurrence of a word in the Greek, Hebrew or Septuagint scriptures, cited to its edition and its manuscripts. Use it in the browser, or connect it to Claude so the answers are retrieved, never remembered.">
 <meta name="twitter:image" content="https://orthotomeo.app/static/og-image.png">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -57,9 +57,16 @@
       "isAccessibleForFree": true,
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
       "license": "https://opensource.org/licenses/MIT",
-      "description": "Look up any word in the Greek New Testament, Hebrew Old Testament, or Septuagint and see every place it occurs, with its grammar and the manuscripts behind it. Every result is complete or it is an explicit error.",
+      "description": "Greek New Testament, Hebrew Old Testament and Septuagint, fully cited. Connect it to Claude over MCP so an assistant retrieves the text instead of recalling it. Every result is complete or it is an explicit error.",
       "author": { "@type": "Person", "name": "Justin Rainsberger" },
-      "codeRepository": "https://github.com/jrainsberger/orthotomeo"
+      "codeRepository": "https://github.com/jrainsberger/orthotomeo",
+      "featureList": [
+        "MCP server for AI assistants (Model Context Protocol)",
+        "Complete-or-fail concordance over the Greek New Testament, Hebrew Old Testament and Septuagint",
+        "Morphology, lemma and Strong's lookup with manuscript attestation",
+        "Read-only GET JSON API",
+        "Every result cited to its edition and source locator"
+      ]
     }
   ]
 }
@@ -115,7 +122,7 @@
       <a href="/app/">App</a>
       <a href="/docs">API</a>
       <a href="#corpus">Corpus</a>
-      <a href="#mcp">Connect</a>
+      <a href="#mcp">MCP</a>
       <a href="https://github.com/jrainsberger/orthotomeo">GitHub</a>
     </nav>
     <details class="mnav">
@@ -126,7 +133,7 @@
         <a href="/app/">App</a>
         <a href="/docs">API</a>
         <a href="#corpus">Corpus</a>
-        <a href="#mcp">Connect</a>
+        <a href="#mcp">MCP</a>
         <a href="https://github.com/jrainsberger/orthotomeo">GitHub</a>
       </nav>
     </details>
@@ -142,6 +149,7 @@
       <p class="attrib">- 2 Timothy 2:15</p>
       <p class="lede-strong">A scripture-study engine, cited down to the row.</p>
       <p class="lede">Look up any word in the Greek New Testament, Hebrew Old Testament, or Septuagint and see every place it occurs - the original text, its grammar, and the manuscripts behind it, each traced to the exact line in a real source file. Nothing summarized, nothing paraphrased, nothing invented.</p>
+      <p class="lede">Use it here, or connect it to an AI assistant over MCP - so what it tells you about the text is <em>retrieved from the corpus</em>, not recalled from training.</p>
       <div class="cta-row">
         <a class="btn btn-primary" href="#mcp">Use it inside Claude</a>
         <a class="btn btn-dark" href="/app/">Try the web tool</a>
@@ -278,7 +286,7 @@
 
   <!-- connect via mcp -->
   <section id="mcp">
-    <h2 class="eyebrow">Use it inside Claude</h2>
+    <h2 class="eyebrow">Use it inside Claude &middot; MCP</h2>
     <div class="mcp-steps">
       <div>
         <h3>What this is</h3>

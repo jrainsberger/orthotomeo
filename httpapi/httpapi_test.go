@@ -540,12 +540,12 @@ func TestFaviconIcoServed(t *testing.T) {
 	}
 }
 
-// TestRobotsTxtDeniesAllCrawlers is the regression test for the live gap
+// TestRobotsTxtPolicy is the regression test for the live gap
 // (GET /robots.txt 404, seen in Cloud Logging). It has to hold on BOTH
 // handlers: the public deployment serves APIHandler, which is exactly the
 // surface crawlers reach, so covering only the UI Handler would test the one
 // case that does not matter.
-func TestRobotsTxtDeniesAllCrawlers(t *testing.T) {
+func TestRobotsTxtPolicy(t *testing.T) {
 	cases := []struct {
 		name   string
 		server func(*testing.T) *httptest.Server
@@ -571,10 +571,60 @@ func TestRobotsTxtDeniesAllCrawlers(t *testing.T) {
 			if err != nil {
 				t.Fatalf("read body: %v", err)
 			}
-			if got := string(body); !strings.Contains(got, "User-agent: *") || !strings.Contains(got, "Disallow: /") {
-				t.Errorf("robots.txt = %q, want a deny-all policy", got)
-			}
+			assertRobotsPolicy(t, string(body))
 		})
+	}
+}
+
+// assertRobotsPolicy checks the policy in both directions, because each
+// direction has its own real failure.
+//
+// Denied: the query endpoints are an unbounded crawl space (every reference
+// times every edition, reachable by query string). A new engine route that
+// is not listed here is crawlable the day it ships.
+//
+// Allowed: this is the direction that actually broke. While the deployment
+// had no UI, robots.txt was "Disallow: /", which also covers
+// /static/og-image.png - and LinkedIn, Slack and Facebook consult robots.txt
+// before fetching an og:image, so every shared link would have rendered a
+// blank card with nothing to indicate why. Asserting that /, /docs and
+// /static/ stay crawlable keeps a future tightening from silently taking the
+// social cards and the search listing with it.
+func assertRobotsPolicy(t *testing.T, body string) {
+	t.Helper()
+
+	if !strings.Contains(body, "User-agent: *") {
+		t.Fatalf("robots.txt has no User-agent group:\n%s", body)
+	}
+
+	var denied []string
+	for _, line := range strings.Split(body, "\n") {
+		if rule, ok := strings.CutPrefix(strings.TrimSpace(line), "Disallow:"); ok {
+			denied = append(denied, strings.TrimSpace(rule))
+		}
+	}
+	blocked := func(path string) bool {
+		for _, rule := range denied {
+			if rule != "" && strings.HasPrefix(path, rule) {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Keep in sync with httpapi.registerAPIRoutes.
+	for _, path := range []string{
+		"/verse", "/passage", "/concord", "/parse",
+		"/attest", "/interlinear", "/define", "/count", "/books",
+	} {
+		if !blocked(path) {
+			t.Errorf("%s is crawlable - query endpoints are an unbounded crawl space", path)
+		}
+	}
+	for _, path := range []string{"/", "/docs", "/static/og-image.png", "/static/style.css"} {
+		if blocked(path) {
+			t.Errorf("%s is blocked - the prose pages and the og:image must stay crawlable", path)
+		}
 	}
 }
 

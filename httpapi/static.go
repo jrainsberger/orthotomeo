@@ -113,17 +113,54 @@ func cacheStatic(next http.Handler) http.Handler {
 	})
 }
 
-// robotsTxt denies every well-behaved crawler the entire surface. This is a
-// study engine, not a site to index: crawling it spends the public
-// instance's finite request budget and surfaces nothing a search engine
-// should hold. Held as a constant rather than an embedded file so the route
-// has no "not embedded" failure branch - a policy this small should not be
-// able to 500.
+// robotsTxt opens the prose pages and denies the query surface.
+//
+// This was a blanket "Disallow: /" while the deployment had no UI at all -
+// correct then, wrong the moment there was a landing page and an API
+// reference worth finding. Two things changed the answer:
+//
+//   - There is now content a search engine should hold. The landing page and
+//     /docs are the only description of what this engine is; excluding them
+//     means the project cannot be found by name.
+//   - Social crawlers (LinkedIn, Slack, Facebook) check robots.txt before
+//     fetching an og:image. A blanket disallow covers /static/og-image.png,
+//     so every shared link renders a blank card - the failure is invisible
+//     to whoever posted it.
+//
+// The original reasoning still holds for the query endpoints, and they stay
+// closed for a stronger reason than budget: they are an infinite crawl
+// space. /verse alone spans ~31,000 references times the editions, all
+// reachable by query string, none of it text a search engine should be
+// mirroring anyway. /app/ is excluded because it renders nothing without
+// JavaScript - an indexed empty form is a worse result than no result, and
+// the landing page is the entry point that should rank.
+//
+// Held as a constant rather than an embedded file so the route has no "not
+// embedded" failure branch - a policy this small should not be able to 500.
 //
 // It is advisory only. A crawler that ignores robots.txt, and the
 // vulnerability scanners that probe this host, are entirely unaffected -
 // this is hygiene and load reduction, not a security control.
-const robotsTxt = "User-agent: *\nDisallow: /\n"
+const robotsTxt = `User-agent: *
+
+# Query endpoints: an unbounded crawl space, and not pages.
+Disallow: /verse
+Disallow: /passage
+Disallow: /concord
+Disallow: /parse
+Disallow: /attest
+Disallow: /interlinear
+Disallow: /define
+Disallow: /count
+Disallow: /books
+Disallow: /mcp
+
+# The query tool renders client-side; the landing page describes it.
+Disallow: /app/
+
+# Everything else - /, /docs, /static/ - is open. /static/ matters:
+# social crawlers check robots.txt before fetching the og:image.
+`
 
 // handleRobots serves robotsTxt at the conventional path. Registered on both
 // the full UI Handler and the JSON-only APIHandler: the public deployment

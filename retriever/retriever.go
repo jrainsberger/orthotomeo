@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jrainsberger/orthotomeo/recension"
 	"github.com/jrainsberger/orthotomeo/sources"
 	"github.com/jrainsberger/orthotomeo/verses"
 )
@@ -166,6 +167,7 @@ var verseTextEditions = map[string]editionInfo{
 	"KJV":     {"KJV", "verse_text", false},
 	"ASV":     {"ASV", "verse_text", false},
 	"WEB":     {"WEB", "verse_text", false},
+	"BSB":     {"BSB", "verse_text", false},
 	"Brenton": {"Brenton", "verse_text", true},
 }
 
@@ -175,6 +177,7 @@ var allEditions = map[string]editionInfo{
 	"KJV":           {"KJV", "verse_text", false},
 	"ASV":           {"ASV", "verse_text", false},
 	"WEB":           {"WEB", "verse_text", false},
+	"BSB":           {"BSB", "verse_text", false},
 	"Brenton":       {"Brenton", "verse_text", true},
 	"TAGNT":         {"TAGNT", "words", false},
 	"TAHOT":         {"TAHOT", "words", false},
@@ -182,7 +185,7 @@ var allEditions = map[string]editionInfo{
 	"OSS-LXX-lemma": {"OSS-LXX-lemma", "words", true},
 }
 
-var editionOrder = []string{"KJV", "ASV", "WEB", "Brenton", "TAGNT", "TAHOT", "Swete", "OSS-LXX-lemma"}
+var editionOrder = []string{"KJV", "ASV", "WEB", "BSB", "Brenton", "TAGNT", "TAHOT", "Swete", "OSS-LXX-lemma"}
 
 // IsAlignmentKeyed reports whether sourceCode's verse rows are reached only
 // through T4b's verse_alignment (true - Brenton/Swete/OSS) or share the
@@ -378,9 +381,23 @@ func alignedAddresses(db *sql.DB, canonicalID int64, ref Ref, info editionInfo) 
 	}
 	if len(addrs) == 0 {
 		addrs = append(addrs, Address{Edition: info.sourceCode, File: file, Exists: false})
-		caveats = append(caveats, fmt.Sprintf("%s: no aligned verse for %s (canonical-only content or an unaligned gap - T4b)", info.sourceCode, ref))
+		caveats = append(caveats, noAlignmentCaveat(info.sourceCode, ref))
 	}
 	return addrs, caveats, nil
+}
+
+// noAlignmentCaveat explains why a canonical verse has no aligned counterpart
+// in an edition. For a recension-divergent book (Jeremiah vs the LXX) it says
+// so specifically - the reordered material has no asserted verse-level
+// correspondence - rather than the generic "canonical-only or gap" wording,
+// which would let a consumer wrongly conclude the material is simply absent
+// from the edition when it is present under a different structure (T2; see
+// docs/known-issue-jeremiah-alignment.md).
+func noAlignmentCaveat(sourceCode string, ref Ref) string {
+	if recension.IsDivergent(ref.Book, sourceCode) {
+		return fmt.Sprintf("%s: no verse-level correspondence asserted for %s - the %s witness of this book is a different recension (the material is reordered), not a renumbering; consult it in its own numbering", sourceCode, ref, sourceCode)
+	}
+	return fmt.Sprintf("%s: no aligned verse for %s (canonical-only content or an unaligned gap - T4b)", sourceCode, ref)
 }
 
 // GetVerse returns one Citation per requested edition (more than one for an
@@ -476,7 +493,7 @@ func alignedCitations(db *sql.DB, canonicalID int64, ref Ref, info editionInfo) 
 			Ref:        ref,
 			Edition:    info.sourceCode,
 			Confidence: ConfidenceFlagged,
-			Caveat:     fmt.Sprintf("no %s alignment for %s (canonical-only content or an unaligned gap - T4b)", info.sourceCode, ref),
+			Caveat:     noAlignmentCaveat(info.sourceCode, ref),
 		}}, nil
 	}
 

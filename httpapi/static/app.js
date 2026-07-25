@@ -22,7 +22,10 @@ const MODES = {
   },
   concord: {
     endpoint: "/concord",
-    fields: ["query", "corpus", "by", "phrase", "window"],
+    // "countfirst" is a button, not a query param: it is listed so the
+    // field-visibility machinery shows it on this mode only. gatherParams
+    // skips it because the field holds no named input.
+    fields: ["query", "corpus", "by", "phrase", "window", "countfirst"],
   },
   parse: {
     endpoint: "/parse",
@@ -128,7 +131,10 @@ function applyParams(mode, params) {
 const historyStack = [];
 
 function updateBackLink() {
-  backLinkEl.style.display = historyStack.length > 0 ? "inline" : "none";
+  // The `hidden` attribute rather than an inline display style: the markup
+  // starts hidden without a style="" attribute, which keeps the page clean
+  // under a CSP with no 'unsafe-inline' for styles.
+  backLinkEl.hidden = historyStack.length === 0;
 }
 
 async function runSearch(mode) {
@@ -143,6 +149,15 @@ async function runSearch(mode) {
     const res = await fetch(`${MODES[mode].endpoint}?${params.toString()}`);
     const body = await res.json();
     if (!res.ok) {
+      // An over-cap refusal is not a failure, it is the engine keeping its
+      // promise: complete-or-fail taking its fail branch rather than handing
+      // back a truncated list. It carries structured counts, so it gets its
+      // own panel instead of the generic error style.
+      if (typeof body.matched === "number" && typeof body.limit === "number") {
+        statusEl.textContent = "";
+        renderOverCap(mode, body);
+        return;
+      }
       statusEl.textContent = body.error || `request failed (${res.status})`;
       statusEl.classList.add("error");
       return;
@@ -166,6 +181,7 @@ function crossLinkTo(mode, fieldValues) {
 
   modeSelect.value = mode;
   showFieldsFor(mode);
+  syncPills(mode);
   for (const [name, value] of Object.entries(fieldValues)) {
     setFieldValue(name, value);
   }
@@ -179,6 +195,7 @@ backLinkEl.addEventListener("click", (ev) => {
   updateBackLink();
   modeSelect.value = prev.mode;
   showFieldsFor(prev.mode);
+  syncPills(prev.mode);
   applyParams(prev.mode, prev.params);
   runSearch(prev.mode);
 });
@@ -189,8 +206,39 @@ function showFieldsFor(mode) {
   }
 }
 
-modeSelect.addEventListener("change", () => showFieldsFor(modeSelect.value));
+// The pill nav is the visible mode control; the (visually hidden) <select>
+// stays the single source of truth. Pills write to it and dispatch "change",
+// so field visibility has exactly one owner no matter which control moved -
+// including crossLinkTo(), which sets modeSelect.value directly and would
+// otherwise leave the pills lying about the current mode.
+const modePills = document.getElementById("modePills");
+
+function syncPills(mode) {
+  if (!modePills) return;
+  for (const pill of modePills.querySelectorAll("[data-mode]")) {
+    const on = pill.dataset.mode === mode;
+    // aria-current carries the state for assistive tech AND drives the
+    // active styling, so the two can never disagree.
+    if (on) pill.setAttribute("aria-current", "true");
+    else pill.removeAttribute("aria-current");
+  }
+}
+
+if (modePills) {
+  modePills.addEventListener("click", (ev) => {
+    const pill = ev.target.closest("[data-mode]");
+    if (!pill) return;
+    modeSelect.value = pill.dataset.mode;
+    modeSelect.dispatchEvent(new Event("change"));
+  });
+}
+
+modeSelect.addEventListener("change", () => {
+  showFieldsFor(modeSelect.value);
+  syncPills(modeSelect.value);
+});
 showFieldsFor(modeSelect.value);
+syncPills(modeSelect.value);
 
 document.getElementById("search").addEventListener("submit", (ev) => {
   ev.preventDefault();
@@ -203,12 +251,187 @@ function render(mode, body) {
     return;
   }
   if (mode === "interlinear") {
+    renderSummary(mode, (body.words || []).length, body);
     renderWords(body.words || []);
     renderSources(body.sources || {});
     return;
   }
-  renderCitations(body.citations || []);
+  renderSummary(mode, (body.citations || []).length, body);
+  renderCitations(body.citations || [], body.sources || {});
   renderSources(body.sources || {});
+}
+
+// renderSummary states what was asked and what came back. The count is the
+// point: without it the engine never actually asserts "this is all of them",
+// and complete-or-fail is a claim on the About page rather than something a
+// reader sees hold. The flagged tally is here for the same reason - an
+// exception should be announced, not left to be spotted.
+function renderSummary(mode, n, body) {
+  const rows = body.citations || body.words || [];
+  const flagged = rows.filter((r) => r.confidence && r.confidence !== "High").length;
+  const noun = mode === "interlinear" ? "words" : mode === "verse" || mode === "passage" ? "citations" : "matches";
+
+  const bar = el("div", { class: "result-bar" }, [
+    el("div", { class: "result-what", text: describeQuery(mode) }),
+  ]);
+  const badge = el("div", { class: n === 0 ? "cof cof-empty" : "cof" }, [
+    document.createTextNode(n === 0 ? "no matches - complete" : `${n} ${noun} · complete`),
+  ]);
+  bar.appendChild(badge);
+  if (flagged > 0) {
+    bar.appendChild(el("div", { class: "cof cof-flagged", text: `${flagged} flagged` }));
+  }
+  resultsEl.appendChild(bar);
+
+  // Stated once so the two values are readable without hovering: what High
+  // asserts, and what a Flagged row is telling you to go check.
+  if (n > 0) {
+    resultsEl.appendChild(
+      el("div", { class: "legend" }, [
+        el("span", { text: "confidence:" }),
+        el("span", { class: "badge high", text: "High" }),
+        el("span", { text: "exact from the corpus" }),
+        el("span", { class: "badge flagged", text: "Flagged" }),
+        el("span", { text: "reached by alignment, or a gap - always carries a note" }),
+      ])
+    );
+  }
+}
+
+// describeQuery echoes the query back in the result bar, so a printed or
+// pasted result still says what was asked.
+function describeQuery(mode) {
+  const v = (name) => {
+    const input = document.querySelector(`[data-field="${name}"] [name="${name}"]`);
+    return input && input.value ? input.value.trim() : "";
+  };
+  const parts = [];
+  if (v("book")) {
+    let ref = v("book").toUpperCase();
+    if (v("chapter")) ref += ` ${v("chapter")}`;
+    if (v("verse")) ref += `:${v("verse")}`;
+    parts.push(ref);
+  }
+  if (v("query")) parts.push(v("query"));
+  if (v("phrase")) parts.push(v("phrase"));
+  if (v("dstrong")) parts.push(v("dstrong"));
+  parts.push(mode);
+  if (v("corpus") && mode !== "verse" && mode !== "passage") parts.push(v("corpus"));
+  return parts.filter(Boolean).join(" · ");
+}
+
+// renderOverCap is the refusal, shown as the engine doing its job. It leads
+// with the real count, says why a partial answer was not returned, and points
+// at Count - which is never capped, because it returns numbers rather than
+// citations.
+async function renderOverCap(mode, body) {
+  const bar = el("div", { class: "result-bar" }, [
+    el("div", { class: "result-what", text: describeQuery(mode) }),
+    el("div", { class: "cof cof-refused", text: "refused · over cap" }),
+  ]);
+  resultsEl.appendChild(bar);
+
+  const panel = el("div", { class: "overcap" }, [
+    el("div", { class: "overcap-head" }, [
+      el("div", { class: "overcap-n", text: body.matched.toLocaleString() }),
+      el("div", { class: "overcap-lab", text: "occurrences match" }),
+    ]),
+    el("p", { class: "overcap-body" }, [
+      document.createTextNode(
+        `That is more than this instance returns in one result (limit ${body.limit.toLocaleString()}). ` +
+          "Complete-or-fail means the engine will not hand back a partial or sampled list, so it refuses the query " +
+          "rather than quietly truncating it. Narrow it with a phrase or a more specific lemma - or ask for the count, " +
+          "which is never capped, because it returns numbers rather than citations."
+      ),
+    ]),
+  ]);
+  resultsEl.appendChild(panel);
+
+  // The tally is the answer to the query that could not be returned, so it
+  // is fetched right here rather than left as a suggestion. count is never
+  // capped, which is the whole reason it can answer this.
+  const tally = await fetchCount(
+    fieldValue(mode, "query"),
+    fieldValue(mode, "corpus"),
+    fieldValue(mode, "by")
+  );
+  if (tally && tally.by_book) {
+    const bars = byBookBars(tally.by_book, 8);
+    if (bars) panel.appendChild(bars);
+  }
+}
+
+
+// byBookBars renders a tally as a ranked bar list. The shape of the evidence
+// is itself information - "mostly Acts" is a different fact from "spread
+// evenly" - and it is the thing a bare total cannot say.
+function byBookBars(byBook, topN) {
+  const entries = Object.entries(byBook || {}).sort((a, b) => b[1] - a[1]);
+  if (entries.length === 0) return null;
+  const shown = topN ? entries.slice(0, topN) : entries;
+  const max = shown[0][1];
+  const total = entries.reduce((sum, e) => sum + e[1], 0);
+
+  const wrap = el("div", { class: "bybook" }, [
+    el("div", { class: "rail-label", text: topN && entries.length > topN
+      ? `By book (top ${shown.length} of ${entries.length})`
+      : "By book" }),
+  ]);
+  for (const [book, n] of shown) {
+    // The width is set through the CSSOM rather than a style="" attribute:
+    // the CSP has no 'unsafe-inline' for styles, and a property assignment
+    // is not an inline style.
+    const fill = el("span", { class: "bb-fill" });
+    fill.style.width = `${Math.round((n / max) * 100)}%`;
+    wrap.appendChild(
+      el("div", { class: "bb" }, [
+        el("span", { class: "bb-book", text: book }),
+        el("span", { class: "bb-track" }, [fill]),
+        el("span", { class: "bb-n", text: n.toLocaleString() }),
+      ])
+    );
+  }
+  if (topN && entries.length > topN) {
+    wrap.appendChild(
+      el("div", { class: "bb-more", text: `+ ${entries.length - shown.length} more books · ${total.toLocaleString()} total` })
+    );
+  }
+  return wrap;
+}
+
+// fetchVerseText pulls one edition's rendering of a reference. Failure is
+// silent: it decorates the reading panel and is never the result itself.
+async function fetchVerseText(ref, edition) {
+  try {
+    const p = new URLSearchParams({
+      book: ref.book,
+      chapter: String(ref.chapter),
+      verse: String(ref.verse),
+      editions: edition,
+    });
+    const res = await fetch(`/verse?${p.toString()}`);
+    if (!res.ok) return null;
+    const body = await res.json();
+    const hit = (body.citations || []).find((c) => c.text);
+    return hit ? hit.text : null;
+  } catch {
+    return null;
+  }
+}
+
+// fetchCount asks the tally endpoint, which is never capped because it
+// returns numbers rather than citations. Failure is silent by design: the
+// count enriches a view, it is never the view.
+async function fetchCount(query, corpus, by) {
+  try {
+    const p = new URLSearchParams({ query, corpus });
+    if (by) p.set("by", by);
+    const res = await fetch(`/count?${p.toString()}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
 }
 
 function el(tag, attrs, children) {
@@ -382,7 +605,117 @@ async function fetchGlossPreview(target, dstrong) {
 
 // --- render --------------------------------------------------------------
 
-function renderCitations(cs) {
+// citationMarkdown renders one row the way a study note wants it: the word,
+// where it is, what it is, and who to credit - on one line, so a pasted
+// citation carries its own provenance rather than pointing back at a UI.
+function citationMarkdown(c, src) {
+  const ref = c.ref ? `${c.ref.book} ${c.ref.chapter}:${c.ref.verse}` : "";
+  const bits = [];
+  if (c.lemma) bits.push(`lemma ${c.lemma}`);
+  if (c.dstrong) bits.push(c.dstrong);
+  if (c.grammar) bits.push(c.grammar.split(" (")[0]);
+  const grammar = bits.length ? `, ${bits.join(" / ")}` : "";
+  const ms = c.manuscripts ? ` ${c.manuscripts}.` : "";
+  const credit = src
+    ? ` - ${[src.attribution, src.license].filter(Boolean).join(", ")}`
+    : "";
+  const text = c.text ? `${c.text} - ` : "";
+  return `> ${text}${ref} (${c.edition})${grammar}.${ms}${credit}`;
+}
+
+// copyText puts a string on the clipboard and confirms it on the button
+// itself. Deliberately not a toast: the acknowledgement belongs where the
+// click happened.
+function copyText(text, btn) {
+  const done = () => {
+    const was = btn.textContent;
+    btn.textContent = "Copied";
+    setTimeout(() => { btn.textContent = was; }, 1400);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, () => {});
+    return;
+  }
+  const ta = el("textarea", { class: "visually-hidden" });
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); done(); } catch (e) { /* clipboard unavailable */ }
+  ta.remove();
+}
+
+function iconButton(title, pathSVG, onClick) {
+  const b = el("button", { type: "button", class: "iconbtn", title, "aria-label": title });
+  b.innerHTML = pathSVG;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+const ICON_COPY =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="1.5"></rect><path d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1"></path></svg>';
+const ICON_INFO =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="11" y1="10" x2="11" y2="15"></line><circle cx="11" cy="7.5" r="0.6" fill="currentColor" stroke="none"></circle></svg>';
+
+// provenanceRow is the receipt for one citation: which source, where in it,
+// which file, under what licence - plus the citation as Markdown, ready to
+// paste. "Cited down to the row" is the whole claim; this is where a reader
+// can actually check it.
+function provenanceRow(c, src, colspan) {
+  const md = citationMarkdown(c, src);
+  const mdPanel = el("div", { class: "prov-md", text: md });
+  const copyBtn = el("button", { type: "button", class: "btn-secondary prov-copy", text: "Copy" });
+  copyBtn.addEventListener("click", () => copyText(md, copyBtn));
+
+  const field = (k, v) =>
+    el("div", { class: "prov-field" }, [
+      el("div", { class: "prov-k", text: k }),
+      el("div", { class: "prov-v", text: v || "-" }),
+    ]);
+
+  return el("tr", { class: "prov-row" }, [
+    el("td", { colspan: String(colspan) }, [
+      el("div", { class: "prov" }, [
+        field("Source", [c.edition, src && src.attribution].filter(Boolean).join(" · ")),
+        field("Locator", c.locator),
+        field("File", src && src.file),
+        field("License", src && src.license),
+        el("div", { class: "prov-mdwrap" }, [
+          el("div", { class: "prov-k", text: "Copy as Markdown" }),
+          mdPanel,
+        ]),
+        copyBtn,
+      ]),
+    ]),
+  ]);
+}
+
+// rowActions is the per-row pair: copy this citation, or open its receipt.
+// The drawer is inserted directly after its own row and toggled in place,
+// so the provenance stays attached to the thing it describes.
+function rowActions(c, src, tbody, colspan) {
+  const wrap = el("span", { class: "rowact" });
+  const copyBtn = iconButton("Copy citation as Markdown", ICON_COPY, () =>
+    copyText(citationMarkdown(c, src), copyBtn)
+  );
+  let drawer = null;
+  const infoBtn = iconButton("Show provenance", ICON_INFO, () => {
+    if (drawer) {
+      drawer.remove();
+      drawer = null;
+      infoBtn.classList.remove("on");
+      return;
+    }
+    drawer = provenanceRow(c, src, colspan);
+    const host = infoBtn.closest("tr");
+    host.after(drawer);
+    infoBtn.classList.add("on");
+  });
+  wrap.appendChild(copyBtn);
+  wrap.appendChild(infoBtn);
+  return wrap;
+}
+
+function renderCitations(cs, sources) {
   if (cs.length === 0) {
     resultsEl.appendChild(el("p", { text: "No results." }));
     return;
@@ -400,11 +733,14 @@ function renderCitations(cs) {
         el("th", { text: "type" }),
         el("th", { text: "manuscripts" }),
         el("th", { text: "confidence" }),
+        el("th", { "aria-label": "row actions" }),
       ]),
     ]),
   ]);
+  const COLSPAN = 11;
   const tbody = el("tbody", {}, []);
   cs.forEach((c, i) => {
+    const src = (sources || {})[c.edition];
     const row = el("tr", {}, [
       ordinalCell(i + 1),
       refCell(c.ref, c.edition),
@@ -416,10 +752,11 @@ function renderCitations(cs) {
       el("td", { title: attestationTitle(c.attestation) }, [document.createTextNode(c.attestation || "")]),
       el("td", { class: "mono-cell", text: c.manuscripts || "" }),
       el("td", {}, [confidenceBadge(c.confidence, c.caveat)]),
+      el("td", { class: "rowact-cell" }, [rowActions(c, src, tbody, COLSPAN)]),
     ]);
     tbody.appendChild(row);
     if (c.caveat) {
-      const cav = el("tr", {}, [el("td", { colspan: "10", class: "caveat", text: c.caveat })]);
+      const cav = el("tr", {}, [el("td", { colspan: String(COLSPAN), class: "caveat", text: c.caveat })]);
       tbody.appendChild(cav);
     }
   });
@@ -432,11 +769,44 @@ function renderWords(words) {
     resultsEl.appendChild(el("p", { text: "No results." }));
     return;
   }
+  // An interlinear is one verse, so every row would repeat the same ref.
+  // It goes in a heading above the table instead, where it is read once.
+  const first = words[0];
+  if (first && first.ref) {
+    resultsEl.appendChild(
+      el("div", { class: "verse-panel" }, [
+        el("div", { class: "verse-grc", dir: "auto" }, [
+          document.createTextNode(words.map((w) => w.text).filter(Boolean).join(" ")),
+        ]),
+        el("div", { class: "verse-cite" }, [
+          document.createTextNode(`${first.ref.book} ${first.ref.chapter}:${first.ref.verse}`),
+          document.createTextNode(first.edition ? ` · ${first.edition}` : ""),
+        ]),
+      ])
+    );
+    // An English rendering beside the original: the panel is for reading, and
+    // for most readers the Greek alone is not yet readable. Fetched
+    // separately and appended when it lands, so a slow or missing
+    // translation never delays the apparatus - the original is the point,
+    // the English is the aid.
+    fetchVerseText(first.ref, "KJV").then((text) => {
+      if (!text) return;
+      const panel = resultsEl.querySelector(".verse-panel");
+      if (!panel) return;
+      panel.insertBefore(
+        el("div", { class: "verse-en" }, [
+          el("span", { class: "verse-en-ed", text: "KJV" }),
+          document.createTextNode(text),
+        ]),
+        panel.querySelector(".verse-cite")
+      );
+    });
+  }
+
   const table = el("table", {}, [
     el("thead", {}, [
       el("tr", {}, [
         el("th", { "aria-label": "row marker" }),
-        el("th", { text: "ref" }),
         el("th", { text: "text" }),
         el("th", { text: "lemma" }),
         el("th", { text: "dstrong" }),
@@ -450,22 +820,39 @@ function renderWords(words) {
   words.forEach((w, i) => {
     const row = el("tr", {}, [
       ordinalCell(i + 1),
-      refCell(w.ref, w.edition),
       origCell(w.text, w.translit),
       lemmaCell(w.lemma, w.edition),
       dstrongCell(w.dstrong),
       el("td", { text: w.gloss || "" }),
-      el("td", { text: w.grammar || "" }),
+      grammarCell(w.grammar),
       el("td", {}, [confidenceBadge(w.confidence, w.caveat)]),
     ]);
     tbody.appendChild(row);
     if (w.caveat) {
-      const cav = el("tr", {}, [el("td", { colspan: "8", class: "caveat", text: w.caveat })]);
+      const cav = el("tr", {}, [el("td", { colspan: "7", class: "caveat", text: w.caveat })]);
       tbody.appendChild(cav);
     }
   });
   table.appendChild(tbody);
   resultsEl.appendChild(table);
+}
+
+// grammarCell splits "V-2API-1P (Function=Verb; Tense=2nd Aorist; ...)" into
+// the code and its expansion, stacked. The code is what a reader scans down
+// the column; the expansion is what they read when one row matters. Inline,
+// the parenthetical swamped every other column.
+function grammarCell(grammar) {
+  const td = el("td", { class: "gram" });
+  if (!grammar) return td;
+  const open = grammar.indexOf(" (");
+  if (open === -1) {
+    td.appendChild(el("div", { class: "gram-code", text: grammar }));
+    return td;
+  }
+  td.appendChild(el("div", { class: "gram-code", text: grammar.slice(0, open) }));
+  const expansion = grammar.slice(open + 2).replace(/\)$/, "").replace(/Function=/, "");
+  td.appendChild(el("div", { class: "gram-exp", text: expansion }));
+  return td;
 }
 
 function renderEntry(e) {
@@ -486,7 +873,23 @@ function renderEntry(e) {
     // user-controllable input - and the source data itself embeds real
     // markup (<b> headwords, <BR/> line breaks) meant to render. No
     // injection surface here to sanitize against.
-    card.appendChild(el("div", { class: "entry-definition", html: e.definition }));
+    // TBESG's own conventions, rendered rather than leaked. "__" is its
+    // indent marker for a nested sense, and <ref='Book.C.V'> marks a
+    // scripture citation - an unknown element, so without this it renders as
+    // inert text. Turning each into a real link is the whole point: the
+    // lexicon's own citations become navigation into the corpus, which is
+    // what keeps an editor's summary one click from the evidence.
+    const def = el("div", { class: "entry-definition", html: e.definition.replace(/__/g, '<span class="def-indent"></span>') });
+    // NOT converted to links here, deliberately. TBESG writes citations as
+    // <ref='Mrk.10.38, 39'>, which is not valid HTML - there is no attribute
+    // name - so the browser's parser folds the reference into the tag name
+    // AND nests everything that follows inside the first such element.
+    // Replacing it therefore swallows the rest of the entry, flattening the
+    // bold sense headings and the numbering into one link (verified: it
+    // destroyed the structure). Making these clickable needs the markup
+    // parsed server-side, before a browser parser touches it - filed rather
+    // than bodged, since the citations still read correctly as text.
+    card.appendChild(def);
   } else {
     card.appendChild(
       el("div", { class: "caveat" }, [
@@ -496,7 +899,50 @@ function renderEntry(e) {
       ])
     );
   }
-  resultsEl.appendChild(card);
+
+  // A lexicon entry is an editor's summary; the corpus is the evidence. The
+  // most prominent action here therefore routes to the concordance rather
+  // than ending at the definition - the UI expression of "words of scripture
+  // are defined by scripture", so the shortcut this page offers is always
+  // one click from the thing that checks it.
+  const rail = el("aside", { class: "entry-rail" }, [
+    el("div", { class: "rail-label", text: "In the corpus" }),
+  ]);
+  const railCount = el("div", { class: "rail-count" });
+  rail.appendChild(railCount);
+  rail.appendChild(
+    el("p", {
+      class: "rail-note",
+      text: "A lexicon entry is a summary written by an editor. The corpus is the evidence - read every use before settling the sense.",
+    })
+  );
+
+  const corpus = e.language === "hbo" || e.language === "heb" ? "TAHOT" : "TAGNT";
+  if (e.dstrong) {
+    const go = xlink("See every occurrence", () =>
+      crossLinkTo("concord", { query: e.dstrong, corpus, by: "dstrong" })
+    );
+    go.className = "btn-concord";
+    rail.appendChild(go);
+  }
+
+  resultsEl.appendChild(el("div", { class: "entry-layout" }, [card, rail]));
+
+  // How much evidence stands behind the entry, fetched after the card is up
+  // so a slow tally never delays the definition itself.
+  if (e.dstrong) {
+    fetchCount(e.dstrong, corpus, "dstrong").then((tally) => {
+      if (!tally || !tally.total) return;
+      railCount.appendChild(el("div", { class: "rail-n", text: tally.total.toLocaleString() }));
+      railCount.appendChild(
+        el("div", { class: "rail-n-lab", text: tally.total === 1 ? "occurrence" : "occurrences" })
+      );
+      const bars = byBookBars(tally.by_book, 7);
+      if (bars) rail.appendChild(bars);
+      const btn = rail.querySelector(".btn-concord");
+      if (btn) btn.textContent = `See all ${tally.total.toLocaleString()} occurrences`;
+    });
+  }
 }
 
 function renderSources(sources) {
@@ -517,6 +963,48 @@ function renderSources(sources) {
     }
     sourcesEl.appendChild(row);
   }
+}
+
+// Count first: answer "how many?" without asking for the rows. This is the
+// escape hatch the over-cap refusal points at, so it is also a control the
+// reader can reach before hitting the cap at all.
+const countBtn = document.getElementById("countBtn");
+if (countBtn) {
+  countBtn.addEventListener("click", async () => {
+    const query = fieldValue("concord", "query");
+    const corpus = fieldValue("concord", "corpus");
+    if (!query || !corpus) {
+      statusEl.textContent = "Enter a query and a corpus to count.";
+      statusEl.classList.add("error");
+      return;
+    }
+    statusEl.textContent = "counting...";
+    statusEl.classList.remove("error");
+    resultsEl.innerHTML = "";
+    sourcesEl.innerHTML = "";
+    const tally = await fetchCount(query, corpus, fieldValue("concord", "by"));
+    statusEl.textContent = "";
+    if (!tally) {
+      statusEl.textContent = "That query could not be counted.";
+      statusEl.classList.add("error");
+      return;
+    }
+    resultsEl.appendChild(
+      el("div", { class: "result-bar" }, [
+        el("div", { class: "result-what", text: describeQuery("concord") }),
+        el("div", { class: "cof", text: "tally only · never capped" }),
+      ])
+    );
+    const panel = el("div", { class: "overcap tally" }, [
+      el("div", { class: "overcap-head" }, [
+        el("div", { class: "overcap-n", text: tally.total.toLocaleString() }),
+        el("div", { class: "overcap-lab", text: tally.total === 1 ? "occurrence" : "occurrences" }),
+      ]),
+    ]);
+    const bars = byBookBars(tally.by_book, 12);
+    if (bars) panel.appendChild(bars);
+    resultsEl.appendChild(panel);
+  });
 }
 
 document.getElementById("printBtn").addEventListener("click", () => window.print());

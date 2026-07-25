@@ -5,7 +5,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	"github.com/jrainsberger/orthotomeo/httpapi"
 	"github.com/jrainsberger/orthotomeo/sources"
 	"github.com/jrainsberger/orthotomeo/store"
+	"github.com/jrainsberger/orthotomeo/version"
 )
 
 // buildFixture mirrors the same real-shape fixture engine_test.go and
@@ -29,6 +32,12 @@ func buildFixture(t *testing.T) string {
 	}
 	if err := store.ApplySchema(db); err != nil {
 		t.Fatalf("schema: %v", err)
+	}
+	// Stamp the build info engine.Open now requires: it refuses a DB whose
+	// engine version differs from the binary's, so a fixture must look like
+	// one cmd/build produced.
+	if err := store.StampBuildInfo(db, version.Version, "test"); err != nil {
+		t.Fatalf("stamp build info: %v", err)
 	}
 	if _, err := sources.Seed(db); err != nil {
 		t.Fatalf("seed sources: %v", err)
@@ -350,18 +359,133 @@ func TestOnlyGETIsAllowed(t *testing.T) {
 	}
 }
 
+// TestIndexServesHTML pins the two-surface split: "/" is the landing page
+// (reading about the project) and "/app/" is the query tool (using it). Both
+// must serve HTML, and each must serve its OWN page - a regression that
+// pointed both at the same file would still pass a status-and-content-type
+// check, so each is identified by a string only it contains.
 func TestIndexServesHTML(t *testing.T) {
+	ts := newTestServer(t)
+	cases := []struct {
+		name, path, wantSubstring string
+	}{
+		{"landing at root", "/", "Cutting straight the word of truth"},
+		{"query tool at /app/", "/app/", `id="search"`},
+		{"api reference at /docs", "/docs", "API and MCP tools"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := http.Get(ts.URL + tc.path)
+			if err != nil {
+				t.Fatalf("GET %s: %v", tc.path, err)
+			}
+			defer res.Body.Close()
+			if res.StatusCode != http.StatusOK {
+				t.Fatalf("GET %s status = %d, want 200", tc.path, res.StatusCode)
+			}
+			if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+				t.Errorf("Content-Type = %q, want text/html", ct)
+			}
+			body, err := io.ReadAll(res.Body)
+			if err != nil {
+				t.Fatalf("read body: %v", err)
+			}
+			if !strings.Contains(string(body), tc.wantSubstring) {
+				t.Errorf("GET %s body does not contain %q - is it serving the other page?", tc.path, tc.wantSubstring)
+			}
+		})
+	}
+}
+
+// TestLandingSocialCardResolves guards the og:image, which fails silently in
+// the worst way: nothing on the site looks wrong, and the breakage only shows
+// up as an empty preview card once a link is already shared. So assert both
+// halves - the page declares an image, and that exact URL's path is served.
+func TestLandingSocialCardResolves(t *testing.T) {
 	ts := newTestServer(t)
 	res, err := http.Get(ts.URL + "/")
 	if err != nil {
 		t.Fatalf("GET /: %v", err)
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d, want 200", res.StatusCode)
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
 	}
-	if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
-		t.Errorf("Content-Type = %q, want text/html", ct)
+
+	m := regexp.MustCompile(`<meta property="og:image" content="([^"]+)"`).FindStringSubmatch(string(body))
+	if m == nil {
+		t.Fatal("landing page declares no og:image - shared links will render a blank card")
+	}
+	u, err := url.Parse(m[1])
+	if err != nil {
+		t.Fatalf("og:image is not a URL: %v", err)
+	}
+
+	imgRes, err := http.Get(ts.URL + u.Path)
+	if err != nil {
+		t.Fatalf("GET %s: %v", u.Path, err)
+	}
+	defer imgRes.Body.Close()
+	if imgRes.StatusCode != http.StatusOK {
+		t.Fatalf("og:image %s status = %d, want 200 - the declared card image is not served", u.Path, imgRes.StatusCode)
+	}
+	if ct := imgRes.Header.Get("Content-Type"); !strings.HasPrefix(ct, "image/") {
+		t.Errorf("og:image Content-Type = %q, want an image type", ct)
+	}
+}
+
+// TestAssetURLsAreVersioned guards the cache-buster. The embedded assets are
+// served with a one-hour max-age and filenames that are not content-hashed,
+// so without a version in the URL a returning visitor keeps the previous
+// release's CSS and JS for up to an hour after a deploy - which after a
+// redesign means a broken-looking page they cannot diagnose or fix. This was
+// hit for real: a stylesheet change appeared to have no effect because the
+// browser never re-fetched it.
+func TestAssetURLsAreVersioned(t *testing.T) {
+	ts := newTestServer(t)
+	for _, path := range []string{"/", "/app/", "/docs"} {
+		res, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		body, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		page := string(body)
+		if strings.Contains(page, versionPlaceholderForTest) {
+			t.Errorf("GET %s still contains an unsubstituted version placeholder", path)
+		}
+		// Every local asset reference must carry a version query string.
+		for _, m := range regexp.MustCompile(`(?:href|src)="(/static/[^"]+)"`).FindAllStringSubmatch(page, -1) {
+			ref := m[1]
+			if strings.HasSuffix(ref, ".css") || strings.HasSuffix(ref, ".js") {
+				t.Errorf("GET %s references %s with no ?v= cache-buster - a returning visitor will keep the previous release's copy", path, ref)
+			}
+		}
+	}
+}
+
+const versionPlaceholderForTest = "{{VERSION}}"
+
+// TestLandingLinksToApp guards the one link that makes the two-surface split
+// navigable: if the landing's call to action drifts away from /app/, the
+// front door stops opening onto the tool.
+func TestLandingLinksToApp(t *testing.T) {
+	ts := newTestServer(t)
+	res, err := http.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatalf("GET /: %v", err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	if !strings.Contains(string(body), `href="/app/"`) {
+		t.Error(`landing page has no href="/app/" - the query tool is unreachable from the front door`)
 	}
 }
 

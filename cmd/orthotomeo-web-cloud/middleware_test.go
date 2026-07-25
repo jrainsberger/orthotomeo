@@ -264,12 +264,33 @@ func TestSecurityHeaders(t *testing.T) {
 	for header, want := range map[string]string{
 		"X-Content-Type-Options":      "nosniff",
 		"Referrer-Policy":             "no-referrer",
-		"Content-Security-Policy":     "default-src 'self'",
 		"Access-Control-Allow-Origin": "*",
 	} {
 		if got := w.Header().Get(header); got != want {
 			t.Errorf("header %s = %q, want %q", header, got, want)
 		}
+	}
+
+	// The CSP is asserted by directive rather than as one exact string, so
+	// adding an unrelated directive does not fail the test while the two
+	// things that actually matter stay pinned: the webfont hosts must be
+	// allowed (or the published pages silently lose their typefaces), and
+	// 'unsafe-inline' must NOT appear (app.js renders lexicon markup through
+	// innerHTML, and a strict CSP is the backstop for that path).
+	csp := w.Header().Get("Content-Security-Policy")
+	for _, want := range []string{
+		"default-src 'self'",
+		"style-src 'self' https://fonts.googleapis.com",
+		"font-src 'self' https://fonts.gstatic.com",
+		"object-src 'none'",
+		"frame-ancestors 'none'",
+	} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP is missing %q; got %q", want, csp)
+		}
+	}
+	if strings.Contains(csp, "unsafe-inline") || strings.Contains(csp, "unsafe-eval") {
+		t.Errorf("CSP must not permit unsafe-inline/unsafe-eval; got %q", csp)
 	}
 }
 

@@ -22,6 +22,19 @@ CREATE TABLE IF NOT EXISTS sources (
 -- book_names. Schemes are shared across sources (OSIS is used by the xref file
 -- and others), so aliases key on (scheme, value), not on a single source.
 
+-- Build provenance for the DB itself: which engine version produced it, from
+-- which commit, and when. Exactly one row (the CHECK enforces it). engine.Open
+-- refuses to open a DB whose engine_version differs from the binary's, so a
+-- stale binary reading a fresh DB fails at startup instead of silently
+-- returning results computed by older behaviour.
+
+CREATE TABLE IF NOT EXISTS build_info (
+    id              INTEGER PRIMARY KEY CHECK (id = 1),
+    engine_version  TEXT    NOT NULL,   -- version.Version at build time
+    revision        TEXT    NOT NULL,   -- VCS commit, "" if unavailable
+    built_at        TEXT    NOT NULL    -- RFC3339, UTC
+);
+
 CREATE TABLE IF NOT EXISTS books (
     id          INTEGER PRIMARY KEY,
     code        TEXT    NOT NULL UNIQUE,            -- canonical USFM code: GEN, MRK, REV

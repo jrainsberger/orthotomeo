@@ -4,6 +4,9 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"strings"
+
+	"github.com/jrainsberger/orthotomeo/version"
 )
 
 //go:embed static
@@ -22,9 +25,69 @@ func mustSub(f embed.FS, dir string) fs.FS {
 }
 
 func handleIndex(w http.ResponseWriter, r *http.Request) {
-	b, err := fs.ReadFile(staticFS, "index.html")
+	serveVersionedPage(w, "index.html")
+}
+
+// versionPlaceholder is the token every served page substitutes for the
+// running version. It appears in visible copy (the footer) and, more
+// importantly, in the asset URLs: /static/style.css?v=0.2.0.
+//
+// That query string is the cache-buster. The embedded assets are served with
+// a one-hour max-age and their filenames are not content-hashed, so without
+// it a returning visitor keeps last release's CSS and JS for up to an hour
+// after a deploy - which for a redesign means a broken-looking page with no
+// way for them to know why. Stamping the version into the URL makes a
+// release change the URL, so the browser fetches the new file and the old
+// one simply ages out.
+//
+// versionPlaceholder is the token in landing.html that handleLanding
+// replaces with the running version. A placeholder rather than a hardcoded
+// string in the HTML, because a version that has to be edited by hand in a
+// second place is a version that eventually disagrees with the binary - the
+// exact class of drift this whole mechanism exists to remove.
+const versionPlaceholder = "{{VERSION}}"
+
+// handleLanding serves the public front door at "/" - the project's own
+// description, worked example, corpus list, and MCP connection details. The
+// query tool lives at /app/ instead, so the two audiences are not forced
+// through each other: someone who arrives at orthotomeo.app is reading, and
+// someone at /app/ is working.
+//
+// The version is substituted at serve time rather than baked into the file,
+// so the page always states the version actually running.
+func handleLanding(w http.ResponseWriter, r *http.Request) {
+	serveVersionedPage(w, "landing.html")
+}
+
+// handleDocs serves the API and MCP reference. Same version substitution as
+// the landing: the documented response envelope shows the running version, so
+// the example cannot drift from what the endpoints actually return.
+func handleDocs(w http.ResponseWriter, r *http.Request) {
+	serveVersionedPage(w, "docs.html")
+}
+
+func serveVersionedPage(w http.ResponseWriter, name string) {
+	b, err := fs.ReadFile(staticFS, name)
 	if err != nil {
-		http.Error(w, "index.html not embedded", http.StatusInternalServerError)
+		http.Error(w, name+" not embedded", http.StatusInternalServerError)
+		return
+	}
+	// version.Version, not version.String(): a commit hash with a "-dirty"
+	// suffix reads as a broken build. Every published surface - this page, the
+	// API envelopes, the MCP tool results - reports the bare version;
+	// version.Revision() stays available for local diagnosis.
+	page := strings.ReplaceAll(string(b), versionPlaceholder, version.Version)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(page))
+}
+
+// servePage writes one embedded HTML page. A missing file is a build error
+// (the assets are compiled in), never a runtime condition a visitor can
+// trigger, so it surfaces as a 500 rather than a 404.
+func servePage(w http.ResponseWriter, name string) {
+	b, err := fs.ReadFile(staticFS, name)
+	if err != nil {
+		http.Error(w, name+" not embedded", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

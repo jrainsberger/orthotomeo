@@ -13,7 +13,7 @@ var defaultLookupEditions = []string{"KJV", "ASV", "WEB", "Brenton"}
 func runLookup(args []string) error {
 	fs := flag.NewFlagSet("lookup", flag.ExitOnError)
 	dbPath := fs.String("db", "data/orthotomeo.db", "path to the built orthotomeo DB")
-	editionsFlag := fs.String("edition", "", "comma-separated editions (default: all of KJV,ASV,WEB,Brenton)")
+	editionsFlag := fs.String("edition", "", "comma-separated editions (default: all of KJV,ASV,WEB,BSB,Brenton)")
 	asJSON := fs.Bool("json", false, "emit the citationsPayload JSON envelope instead of Markdown")
 	fs.Parse(args)
 

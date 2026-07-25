@@ -67,10 +67,76 @@ func setup(t *testing.T) *sql.DB {
 	return db
 }
 
+// fixturePSAInline mirrors BSB's line discipline: several \v markers run
+// onto one \p paragraph line, where WEB starts every verse on its own line.
+// The content is otherwise identical in meaning to a one-verse-per-line
+// version, so the two must load identically.
+const fixturePSAInline = "\\id PSA Berean Standard Bible\n" +
+	"\\h Psalms\n" +
+	"\\c 3\n" +
+	"\\p \\v 1 Lord, how many are my foes! \\v 2 Many say of me, there is no help.\n"
+
+// TestLoadHandlesMultipleVersesPerLine pins the failure that made BSB
+// loadable at all. A line-oriented reader sees only the first marker on a
+// line, so it would have taken "\p" and appended the entire paragraph -
+// verse markers reduced to stray digits - to whatever verse was current,
+// dropping the chapter's opening paragraph entirely because verse is still
+// 0 there. Crucially it would NOT have errored: the corpus would simply
+// have contained plausible wrong text, which is the one outcome this
+// project must never produce silently.
+func TestLoadHandlesMultipleVersesPerLine(t *testing.T) {
+	db := setup(t)
+
+	code, inserted, skipped, loaded, err := webtext.Load(db, strings.NewReader(fixturePSAInline), "WEB")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if !loaded || code != "PSA" {
+		t.Fatalf("loaded=%v code=%q, want true/PSA", loaded, code)
+	}
+	if inserted != 2 || skipped != 0 {
+		t.Fatalf("inserted=%d skipped=%d, want 2/0 - both verses must be split out of the one paragraph line", inserted, skipped)
+	}
+
+	for _, tc := range []struct{ ref, want string }{
+		{"Psalms 3:1", "Lord, how many are my foes!"},
+		{"Psalms 3:2", "Many say of me, there is no help."},
+	} {
+		var text string
+		if err := db.QueryRow(`SELECT text FROM verse_text WHERE native_ref = ?`, tc.ref).Scan(&text); err != nil {
+			t.Fatalf("query %s: %v", tc.ref, err)
+		}
+		if text != tc.want {
+			t.Errorf("%s = %q, want %q", tc.ref, text, tc.want)
+		}
+	}
+}
+
+// TestLoadAttributesRowsToRequestedEdition guards the parameterised source
+// code: two editions share this loader, and a hardcoded one would silently
+// file BSB's text under WEB.
+func TestLoadAttributesRowsToRequestedEdition(t *testing.T) {
+	db := setup(t)
+	if _, _, _, _, err := webtext.Load(db, strings.NewReader(fixturePSAInline), "BSB"); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	var edition string
+	err := db.QueryRow(`
+		SELECT s.code FROM verse_text vt
+		JOIN sources s ON s.id = vt.source_id
+		WHERE vt.native_ref = 'Psalms 3:1'`).Scan(&edition)
+	if err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	if edition != "BSB" {
+		t.Errorf("edition = %q, want BSB", edition)
+	}
+}
+
 func TestLoadStripsMarkupAndFootnotes(t *testing.T) {
 	db := setup(t)
 
-	code, inserted, skipped, loaded, err := webtext.Load(db, strings.NewReader(fixtureGEN))
+	code, inserted, skipped, loaded, err := webtext.Load(db, strings.NewReader(fixtureGEN), "WEB")
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -97,7 +163,7 @@ func TestLoadStripsMarkupAndFootnotes(t *testing.T) {
 func TestLoadJoinsPoetryLinesAndKeepsSelah(t *testing.T) {
 	db := setup(t)
 
-	_, inserted, skipped, loaded, err := webtext.Load(db, strings.NewReader(fixturePSA))
+	_, inserted, skipped, loaded, err := webtext.Load(db, strings.NewReader(fixturePSA), "WEB")
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -127,7 +193,7 @@ func TestLoadJoinsPoetryLinesAndKeepsSelah(t *testing.T) {
 func TestLoadSkipsNonCanonicalFiles(t *testing.T) {
 	db := setup(t)
 
-	code, inserted, skipped, loaded, err := webtext.Load(db, strings.NewReader(fixtureFRT))
+	code, inserted, skipped, loaded, err := webtext.Load(db, strings.NewReader(fixtureFRT), "WEB")
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -155,7 +221,7 @@ func TestLoadCountsUnresolvableVerseAsSkipped(t *testing.T) {
 	const fixture = "\\id GEN World English Bible (WEB)\n\\c 1\n" +
 		"\\v 1 In the beginning.\n\\v 2 Unresolvable extra verse.\n"
 
-	_, inserted, skipped, loaded, err := webtext.Load(db, strings.NewReader(fixture))
+	_, inserted, skipped, loaded, err := webtext.Load(db, strings.NewReader(fixture), "WEB")
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}

@@ -43,6 +43,7 @@ func setup(t *testing.T) *sql.DB {
 	insertVerseText(t, db, genVerse, "KJV", "Gen.1.1", "In the beginning...")
 	insertVerseText(t, db, genVerse, "ASV", "Gen.1.1", "In the beginning...")
 	insertVerseText(t, db, genVerse, "WEB", "Gen.1.1", "In the beginning...")
+	insertVerseText(t, db, genVerse, "BSB", "Gen.1.1", "In the beginning...")
 	insertWord(t, db, genVerse, "TAGNT", 1)
 	insertWord(t, db, genVerse, "TAHOT", 1)
 	brentonGen := insertVerse(t, db, "lxx-brenton", genBook, 1, 1)
@@ -139,8 +140,11 @@ func TestResolveRefAllEditionsPresentNoCaveats(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
-	if len(res.Addresses) != 8 {
-		t.Fatalf("addresses = %d, want 8 (one per edition)", len(res.Addresses))
+	// One address per edition in retriever.allEditions. Bump this when an
+	// edition is added - and add it to setup() above, or the Exists check
+	// below will (correctly) report the fixture as incomplete.
+	if len(res.Addresses) != 9 {
+		t.Fatalf("addresses = %d, want 9 (one per edition)", len(res.Addresses))
 	}
 	for _, a := range res.Addresses {
 		if !a.Exists {
@@ -271,6 +275,65 @@ func TestGetVerseMissingEditionRowStillAppears(t *testing.T) {
 	}
 	if c.Confidence != retriever.ConfidenceFlagged || c.Caveat == "" {
 		t.Errorf("missing-row citation not flagged: confidence=%q caveat=%q", c.Confidence, c.Caveat)
+	}
+}
+
+// TestGetVerseRecensionDivergentBookGivesRecensionCaveat covers the T2 query
+// side: a canonical Jeremiah verse whose LXX alignment was suppressed (the
+// reordered span) must be flagged with a caveat that names the recension
+// divergence and does NOT fall back to the generic "canonical-only or gap"
+// wording - which would wrongly imply the material is simply absent from the
+// LXX when it is present under a different structure.
+func TestGetVerseRecensionDivergentBookGivesRecensionCaveat(t *testing.T) {
+	db := setup(t)
+	jerBook := bookID(t, db, "JER")
+	// Canonical Jer 33:15 exists; T2 suppressed its Brenton alignment (no
+	// verse_alignment row), so the reordered material asserts no correspondence.
+	jer := insertVerse(t, db, "canonical", jerBook, 33, 15)
+	insertVerseText(t, db, jer, "KJV", "Jer.33.15", "In those days...")
+
+	cs, err := retriever.GetVerse(db, retriever.Ref{Book: "JER", Chapter: 33, Verse: 15}, []string{"Brenton"})
+	if err != nil {
+		t.Fatalf("get verse: %v", err)
+	}
+	if len(cs) != 1 {
+		t.Fatalf("citations = %d, want 1", len(cs))
+	}
+	c := cs[0]
+	if c.Confidence != retriever.ConfidenceFlagged {
+		t.Errorf("confidence = %v, want Flagged", c.Confidence)
+	}
+	if !strings.Contains(c.Caveat, "recension") {
+		t.Errorf("caveat = %q, want it to name the recension divergence", c.Caveat)
+	}
+	if strings.Contains(c.Caveat, "canonical-only content") {
+		t.Errorf("recension caveat must not fall back to the generic gap wording: %q", c.Caveat)
+	}
+}
+
+// TestGetVerseNonDivergentGapKeepsGenericCaveat is the negative control: a
+// canonical verse with no alignment in a book that is NOT recension-divergent
+// keeps the generic gap wording, proving the recension caveat is scoped to
+// declared books, not applied to every gap.
+func TestGetVerseNonDivergentGapKeepsGenericCaveat(t *testing.T) {
+	db := setup(t)
+	psaBook := bookID(t, db, "PSA")
+	// A canonical Psalm verse with no Brenton alignment row - an ordinary gap.
+	psa := insertVerse(t, db, "canonical", psaBook, 42, 1)
+	insertVerseText(t, db, psa, "KJV", "Ps.42.1", "As the hart panteth...")
+
+	cs, err := retriever.GetVerse(db, retriever.Ref{Book: "PSA", Chapter: 42, Verse: 1}, []string{"Brenton"})
+	if err != nil {
+		t.Fatalf("get verse: %v", err)
+	}
+	if len(cs) != 1 {
+		t.Fatalf("citations = %d, want 1", len(cs))
+	}
+	if strings.Contains(cs[0].Caveat, "recension") {
+		t.Errorf("non-divergent gap should not get a recension caveat: %q", cs[0].Caveat)
+	}
+	if !strings.Contains(cs[0].Caveat, "canonical-only content") {
+		t.Errorf("non-divergent gap should keep the generic wording: %q", cs[0].Caveat)
 	}
 }
 

@@ -2363,6 +2363,24 @@ without CCAT. **Shares the sequence-alignment core with the T4b verse aligner** 
 one generic deterministic aligner and apply it at verse granularity (T4b) and word
 granularity (T22). Same determinism guarantee (invariant #9): re-runnable, no LLM.
 
+**This is the fix for the LXX capability gap, and it is worth stating plainly**
+because the gap invites a much larger and wrong answer. Today the Septuagint
+cannot do what the NT can: Swete carries surface text with no lemmas, OSS
+carries lemmas with no text, and Brenton is English only - so there is no LXX
+interlinear and no LXX lemma concordance, which the landing page's own worked
+example has to explain away. The instinct is that the corpus needs a modern
+public-domain English LXX (Brenton, 1851, is the only PD option; NETS is
+copyrighted). It does not: Brenton already supplies English. What is missing is
+**lemma-tagged Greek**, and T22 supplies exactly that by joining the two halves
+already loaded. A translation is a decade-scale project that would not close
+this gap; T22 is a ticket that would.
+
+*(Separate idea, parked deliberately: a modern PD English LXX is a real gap in
+the field, just not in this engine. If ever attempted, the distinctive version
+is not another translation but a translation with receipts - every rendering
+choice traceable through this corpus - since a solo translation is otherwise
+self-certified, which is precisely the pattern this project distrusts.)*
+
 ### T23 - Rahlfs LXX user-fetch  `V2`
 Optional `cmd/build --fetch-lxx` step: fetch eliranwong/LXX-Rahlfs-1935 (CC-BY-NC-SA,
 CCAT-derived) to the user's machine under explicit license acceptance; load as `words`
@@ -2516,6 +2534,50 @@ Validated against the real corpus DB (read-only): lowercase `Ἰησοῦς` que
 returns all 988 occurrences with the name-type caveat; `στέφανος` query
 returns all 25 real occurrences (both senses), caveat present on every
 Stephen row, absent from every crown row. Full suite green.
+
+### T43 - CNTR (Center for New Testament Restoration)  `V2` `DESIGN`
+Alan Bunning's project at `greekcntr.org`, repos under
+`github.com/Center-for-New-Testament-Restoration`. Two separable pieces with
+**two different licenses**, and the split is the whole decision:
+
+- **Greek NT texts - `SR` (Statistical Restoration), `KJTR`, `BHP`** - CC BY 4.0.
+  Same license tier as the STEPBible sources already loaded, so no new
+  obligations. Format unverified: GitHub reports the `SR` repo's primary
+  language as JavaScript, which is probably a viewer rather than the text.
+  **Check the actual file format before committing to this.**
+- **`transcriptions` (the manuscript-level collation)** - CC BY **SA** 4.0.
+  This is the part with real depth: per-manuscript readings, far beyond
+  TAGNT's three-letter `N`/`K`/`O` Type field, and the natural upgrade path
+  for the `attestation` surface.
+
+**Why SR is the interesting one, and it is not the apparatus.** Every other
+edition in this corpus is an editorial authority that gets accepted as given.
+SR is a Greek NT produced by a *documented, re-runnable algorithm* over
+manuscript evidence - a text you could in principle re-derive rather than
+merely trust. That is the same determinism-versus-judgment distinction this
+engine is built around (invariant #9), showing up in the corpus itself rather
+than in the tooling. Worth loading for that reason alone, independent of
+whether the apparatus ever lands.
+
+**The decision that must be made first (why this is `DESIGN`, not just `V2`):**
+every source currently loaded is CC BY 4.0 or Public Domain. ShareAlike is a
+category this project does not yet have, and the tier model in `sources.json`
+(`shippable` true/false, i.e. ships vs user-fetched, per T23) does not express
+it. Open questions, to be answered in writing before any load:
+- Does a derived SQLite containing CC BY-SA transcriptions make the DB an
+  "adaptation" that must itself be CC BY-SA? The DB is a regenerable build
+  artifact and is never checked in, which helps - but the cloud instance
+  *serves* that data, and that is distribution.
+- Does `sources.json` need a third state beyond `shippable`, e.g. an explicit
+  `share_alike` flag, so the obligation travels with the row the way license
+  and attribution already do?
+- The README's existing posture ("data is not relicensed by this project -
+  each source keeps its own license") is the right starting point and may well
+  be sufficient, but for a project whose credibility rests on provenance
+  discipline it should be argued explicitly rather than assumed.
+
+**Sequencing:** SR first (clean license, unique value, self-contained);
+`transcriptions` only after the ShareAlike position is written down.
 
 ---
 

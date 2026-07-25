@@ -28,6 +28,7 @@ import (
 	"github.com/jrainsberger/orthotomeo/interlinear"
 	"github.com/jrainsberger/orthotomeo/lexicon"
 	"github.com/jrainsberger/orthotomeo/retriever"
+	"github.com/jrainsberger/orthotomeo/version"
 )
 
 // Server wraps the one engine.Engine every handler delegates through - no
@@ -57,17 +58,30 @@ func (s *Server) registerAPIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /attest", s.handleAttest)
 	mux.HandleFunc("GET /interlinear", s.handleInterlinear)
 	mux.HandleFunc("GET /define", s.handleDefine)
+	mux.HandleFunc("GET /count", s.handleCount)
 	mux.HandleFunc("GET /books", handleBooks)
 }
 
-// Handler returns the routed http.Handler: the API endpoints under their
-// own paths, plus the embedded static UI at "/" for everything else.
+// Handler returns the routed http.Handler: the API endpoints under their own
+// paths, the embedded assets under /static/, the public landing page at "/",
+// and the query tool at "/app/".
+//
+// The split is deliberate and identical in every deployment. "/" is for
+// reading about the project; "/app/" is for using it. Keeping one routing
+// model everywhere means a link is valid wherever it is pasted, and the
+// difference between the local build and the public one is chrome copy
+// rather than structure. A launcher that wants to skip the front door (the
+// desktop app, which has already made the choice for the user) opens
+// "/app/" directly instead of being served a different tree.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.registerAPIRoutes(mux)
 	mux.Handle("GET /static/", cacheStatic(http.StripPrefix("/static/", http.FileServerFS(staticFS))))
 	mux.HandleFunc("GET /favicon.ico", handleFavicon)
-	mux.HandleFunc("GET /{$}", handleIndex)
+	mux.HandleFunc("GET /{$}", handleLanding)
+	mux.HandleFunc("GET /app/{$}", handleIndex)
+	mux.HandleFunc("GET /docs", handleDocs)
+	mux.HandleFunc("GET /docs/{$}", handleDocs)
 	return mux
 }
 
@@ -90,12 +104,27 @@ func (s *Server) APIHandler() http.Handler {
 type citationsResponse struct {
 	Citations []retriever.Citation            `json:"citations"`
 	Sources   map[string]retriever.SourceInfo `json:"sources,omitempty"`
+	// Engine is which build produced this result - see mcpserver's
+	// citationsResult for why it is carried once per response rather than
+	// per Citation, and why a package constant is authoritative for both the
+	// binary and the data it read.
+	Engine string `json:"engine"`
+}
+
+// countResponse is the tally envelope. Deliberately not a citationsResponse:
+// it carries no rows and therefore no sources map - there is nothing to
+// attribute, only numbers.
+type countResponse struct {
+	Total  int            `json:"total"`
+	ByBook map[string]int `json:"by_book"`
+	Engine string         `json:"engine"`
 }
 
 // interlinearResponse mirrors citationsResponse for T35's Word shape.
 type interlinearResponse struct {
 	Words   []interlinear.Word              `json:"words"`
 	Sources map[string]retriever.SourceInfo `json:"sources,omitempty"`
+	Engine  string                          `json:"engine"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -132,7 +161,7 @@ func citationsPayload(cs []retriever.Citation) (citationsResponse, error) {
 	if err != nil {
 		return citationsResponse{}, err
 	}
-	return citationsResponse{Citations: cs, Sources: srcs}, nil
+	return citationsResponse{Citations: cs, Sources: srcs, Engine: version.Version}, nil
 }
 
 // lookupPayload is define's response - lexicon.Entry itself already has

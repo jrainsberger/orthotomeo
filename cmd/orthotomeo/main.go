@@ -13,6 +13,7 @@ import (
 
 	"github.com/jrainsberger/orthotomeo/engine"
 	"github.com/jrainsberger/orthotomeo/retriever"
+	"github.com/jrainsberger/orthotomeo/version"
 )
 
 // citationsPayload is the --json wrapper every Citation-bearing subcommand
@@ -25,6 +26,10 @@ import (
 type citationsPayload struct {
 	Citations []retriever.Citation            `json:"citations"`
 	Sources   map[string]retriever.SourceInfo `json:"sources,omitempty"`
+	// Engine is which build produced this result - the same field the MCP
+	// and HTTP envelopes carry, so a caller that knows one transport's shape
+	// knows this one too.
+	Engine string `json:"engine"`
 }
 
 func main() {
@@ -95,7 +100,7 @@ func emit(e *engine.Engine, citations []retriever.Citation, asJSON bool) error {
 		if err != nil {
 			return err
 		}
-		return writeJSON(citationsPayload{Citations: citations, Sources: srcs})
+		return writeJSON(citationsPayload{Citations: citations, Sources: srcs, Engine: version.Version})
 	}
 	fmt.Println(e.Cite(citations))
 	return nil

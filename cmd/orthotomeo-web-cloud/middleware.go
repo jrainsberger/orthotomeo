@@ -169,6 +169,13 @@ var engineRoutes = map[string]bool{
 	"/attest":      true,
 	"/interlinear": true,
 	"/define":      true,
+	// /count does real engine work, so it draws on the budget like any other
+	// query. Do not confuse this with the RESULT cap, which count is exempt
+	// from: that bounds how large one answer may be, this bounds how often
+	// anyone may ask. Exempting it from both would leave an unmetered path
+	// straight to the engine - and the UI calls it on every define view and
+	// every over-cap refusal, so it is not a rarely-touched corner.
+	"/count": true,
 }
 
 // classify decides which budget r draws on. /mcp is judged by its JSON-RPC
@@ -270,11 +277,26 @@ func securityHeaders(next http.Handler) http.Handler {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
-		// The static UI (index.html/app.js/style.css) only ever loads
-		// same-origin resources and fetches same-origin JSON endpoints -
-		// default-src 'self' costs nothing here and is real defense in
-		// depth against XSS if a future change ever introduces one.
-		h.Set("Content-Security-Policy", "default-src 'self'")
+		// Everything is same-origin except the webfonts, so the policy stays
+		// default-src 'self' and widens only for those two hosts - the
+		// stylesheet comes from fonts.googleapis.com, the font files it
+		// references from fonts.gstatic.com.
+		//
+		// Deliberately NO 'unsafe-inline': the pages carry no <style> block
+		// and no style="" attribute (the landing's CSS lives in
+		// static/landing.css, and the one element that starts hidden uses
+		// the `hidden` attribute), so the strict form costs nothing. That
+		// matters because app.js renders lexicon definitions through
+		// innerHTML - the TBESG entries ship real markup - and a strict CSP
+		// is the backstop for exactly that path.
+		h.Set("Content-Security-Policy",
+			"default-src 'self'; "+
+				"style-src 'self' https://fonts.googleapis.com; "+
+				"font-src 'self' https://fonts.gstatic.com; "+
+				"img-src 'self' data:; "+
+				"object-src 'none'; "+
+				"base-uri 'none'; "+
+				"frame-ancestors 'none'")
 		h.Set("Access-Control-Allow-Origin", "*")
 		h.Set("Access-Control-Allow-Methods", "GET, OPTIONS")
 		if r.Method == http.MethodOptions {

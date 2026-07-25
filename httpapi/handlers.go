@@ -8,6 +8,7 @@ import (
 
 	"github.com/jrainsberger/orthotomeo/books"
 	"github.com/jrainsberger/orthotomeo/retriever"
+	"github.com/jrainsberger/orthotomeo/version"
 )
 
 // queryInt parses a required integer query param, or returns an error
@@ -208,6 +209,41 @@ func (s *Server) handleConcord(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+// handleCount returns the occurrence tally - total and per book - for the
+// identical query handleConcord would match. It exists as its own endpoint
+// for the reason the tally is useful at all: it is never subject to the
+// result cap, because it returns numbers rather than Citations. So it is the
+// answer to a query too broad to return, and the UI leans on it in exactly
+// that case (the over-cap panel) as well as to show a lexicon entry how much
+// evidence sits behind it.
+func (s *Server) handleCount(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	corpus := q.Get("corpus")
+	if corpus == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf(`missing required query param "corpus"`))
+		return
+	}
+	if err := s.requireShippable(corpus); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	query := q.Get("query")
+	if query == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf(`missing required query param "query"`))
+		return
+	}
+	tally, err := s.e.Count(query, corpus, q.Get("by"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, countResponse{
+		Total:  tally.Total,
+		ByBook: tally.ByBook,
+		Engine: version.Version,
+	})
+}
+
 func (s *Server) wordScoped(r *http.Request) (ref retriever.Ref, word *int, corpus string, err error) {
 	ref, err = s.queryRef(r)
 	if err != nil {
@@ -275,7 +311,7 @@ func (s *Server) handleInterlinear(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, interlinearResponse{Words: words, Sources: srcs})
+	writeJSON(w, http.StatusOK, interlinearResponse{Words: words, Sources: srcs, Engine: version.Version})
 }
 
 func (s *Server) handleDefine(w http.ResponseWriter, r *http.Request) {

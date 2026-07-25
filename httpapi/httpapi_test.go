@@ -153,6 +153,57 @@ func TestVerseEndpointBookNameVariants(t *testing.T) {
 	}
 }
 
+// TestVerseEndpointEditionsFailLoudly is the regression test for the reported
+// request: GET /verse?book=John&chapter=1&verse=1&editions=kjv returned HTTP
+// 200 with "citations": null. Three different mistakes all produced that same
+// silence - a wrong-case code, an unknown code, and no editions at all - which
+// on an engine whose contract is complete-or-fail is the worst possible
+// answer: indistinguishable from "this verse has no text in that edition".
+func TestVerseEndpointEditionsFailLoudly(t *testing.T) {
+	ts := newTestServer(t)
+	base := "/verse?book=MAT&chapter=26&verse=28"
+
+	t.Run("lower-case code resolves", func(t *testing.T) {
+		var body struct {
+			Citations []struct {
+				Edition string `json:"edition"`
+			} `json:"citations"`
+		}
+		res := getJSON(t, ts, base+"&editions=kjv", &body)
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("status = %d, want 200", res.StatusCode)
+		}
+		if len(body.Citations) != 1 || body.Citations[0].Edition != "KJV" {
+			t.Errorf("citations = %+v, want one KJV citation - book names already resolve case-insensitively, editions must too", body.Citations)
+		}
+	})
+
+	for _, tc := range []struct {
+		name  string
+		query string
+	}{
+		{"unknown code", base + "&editions=NOT-A-REAL-EDITION"},
+		{"no editions at all", base},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := http.Get(ts.URL + tc.query)
+			if err != nil {
+				t.Fatalf("GET: %v", err)
+			}
+			defer res.Body.Close()
+			if res.StatusCode != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 - an empty 200 cannot be told apart from a genuinely empty result", res.StatusCode)
+			}
+			b, _ := io.ReadAll(res.Body)
+			// The error has to name the valid editions, or the caller is
+			// left guessing at exactly the moment they got it wrong.
+			if !strings.Contains(string(b), "KJV") {
+				t.Errorf("error body %q does not name the valid editions", b)
+			}
+		})
+	}
+}
+
 func TestVerseEndpointUnknownBook(t *testing.T) {
 	ts := newTestServer(t)
 	res, err := http.Get(ts.URL + "/verse?book=NoSuchBook&chapter=1&verse=1&editions=KJV")

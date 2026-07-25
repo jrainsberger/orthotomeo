@@ -9,6 +9,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 
 	"github.com/jrainsberger/orthotomeo/recension"
 	"github.com/jrainsberger/orthotomeo/sources"
@@ -179,6 +181,38 @@ var verseTextEditions = map[string]editionInfo{
 
 // allEditions is every per-verse content edition ResolveRef reports on, in
 // a fixed, deterministic order (never range over the map - invariant #9).
+// resolveVerseTextEdition looks an edition code up without caring about case.
+// Book names already resolve this way ("john", "John", "JHN"), and an API
+// where one identifier is case-insensitive and the next is not is an API that
+// will be got wrong - it was, with editions=kjv.
+//
+// Matching is on the code only; the canonical spelling from the table is what
+// comes back, so everything downstream still sees "KJV" and "Brenton".
+func resolveVerseTextEdition(code string) (editionInfo, bool) {
+	if info, ok := verseTextEditions[code]; ok {
+		return info, true
+	}
+	for k, info := range verseTextEditions {
+		if strings.EqualFold(k, code) {
+			return info, true
+		}
+	}
+	return editionInfo{}, false
+}
+
+// verseTextEditionNames lists the valid codes for an error message, sorted so
+// the message is deterministic. Derived from the table rather than written out
+// beside it: the hardcoded list in this error had already gone stale, still
+// naming four editions after BSB was added.
+func verseTextEditionNames() string {
+	names := make([]string, 0, len(verseTextEditions))
+	for k := range verseTextEditions {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}
+
 var allEditions = map[string]editionInfo{
 	"KJV":           {"KJV", "verse_text", false},
 	"ASV":           {"ASV", "verse_text", false},
@@ -421,11 +455,20 @@ func GetVerse(db *sql.DB, ref Ref, editions []string) ([]Citation, error) {
 		return nil, fmt.Errorf("GetVerse %s: %w", ref, err)
 	}
 
+	// No editions is a question with no answer, not an answer of none. The
+	// loop below simply would not run, so the caller got an empty result that
+	// looks exactly like "this verse has no text" - the same silence a wrong
+	// edition code produced. Say what is missing instead. Checked here rather
+	// than in the HTTP layer so the MCP surface gets it too.
+	if len(editions) == 0 {
+		return nil, fmt.Errorf("GetVerse: no editions requested - name at least one of %s", verseTextEditionNames())
+	}
+
 	var out []Citation
 	for _, edition := range editions {
-		info, ok := verseTextEditions[edition]
+		info, ok := resolveVerseTextEdition(edition)
 		if !ok {
-			return nil, fmt.Errorf("GetVerse: %q is not a verse-text edition (KJV, ASV, WEB, Brenton)", edition)
+			return nil, fmt.Errorf("GetVerse: %q is not a verse-text edition (%s)", edition, verseTextEditionNames())
 		}
 		if !info.alignment {
 			c, err := canonicalCitation(db, canonicalID, ref, info)

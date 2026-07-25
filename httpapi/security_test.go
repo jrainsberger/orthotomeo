@@ -35,13 +35,31 @@ func TestShippableEditionsEmptyRequestPassesThrough(t *testing.T) {
 	}
 }
 
-func TestShippableEditionsUnknownCodeDropped(t *testing.T) {
-	// An unknown code isn't in the shippable map at all, so it's dropped -
-	// same as a known non-shippable one. Unknown-corpus validation is
-	// engine's job, not this gate's (see requireShippable's doc comment).
+// TestShippableEditionsUnknownCodePassesThrough is the inverse of what this
+// test used to assert, and the old assertion was the bug.
+//
+// It claimed an unknown code should be dropped, while its own comment said
+// unknown-corpus validation is the engine's job - the comment had the policy
+// right and the assertion had it backwards. Dropping unknown codes here means
+// the engine's validation never runs, so a typo becomes an empty 200 instead
+// of an error: "editions=kjv" returned no citations and no explanation.
+//
+// This gate exists to withhold known non-shippable sources. Anything else is
+// somebody else's error to report.
+func TestShippableEditionsUnknownCodePassesThrough(t *testing.T) {
 	got := shippableEditions(fixtureReg(), []string{"NOT-A-REAL-SOURCE"})
-	if len(got) != 0 {
-		t.Errorf("got %v, want empty", got)
+	if len(got) != 1 || got[0] != "NOT-A-REAL-SOURCE" {
+		t.Errorf("got %v, want the unknown code passed through for the engine to reject", got)
+	}
+}
+
+// TestShippableEditionsIsCaseInsensitive: edition codes resolve without regard
+// to case downstream, so a case-sensitive gate would withhold "kjv" as though
+// it were a non-shippable source.
+func TestShippableEditionsIsCaseInsensitive(t *testing.T) {
+	got := shippableEditions(fixtureReg(), []string{"kjv"})
+	if len(got) != 1 {
+		t.Errorf("got %v, want kjv kept - it is a shippable source, spelled differently", got)
 	}
 }
 

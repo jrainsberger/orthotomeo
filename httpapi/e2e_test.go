@@ -476,6 +476,84 @@ func TestE2EAttestationBadgeIsVisibleAndReachable(t *testing.T) {
 	}
 }
 
+// TestE2EVerseWordHoverAndClickThrough is the T51 acceptance test: hovering
+// a word in the verse panel says what it is, and clicking takes the reader
+// to its row in the apparatus below.
+//
+// It also pins the tap rule, which is the part most likely to rot. One
+// rule drives both devices - show the tooltip if it is not already showing
+// this word, otherwise navigate - so on desktop the hover has already
+// shown it and the first click navigates, while on touch the first tap
+// shows and the second navigates. Assert the desktop path here (a real
+// mouseenter, then a click) plus the cold-click path with no hover, which
+// is what a phone actually does.
+func TestE2EVerseWordHoverAndClickThrough(t *testing.T) {
+	e, err := engine.Open(buildFixture(t))
+	if err != nil {
+		t.Fatalf("engine.Open: %v", err)
+	}
+	defer e.Close()
+	ts := httptest.NewServer(httpapi.New(e).Handler())
+	defer ts.Close()
+
+	runCtx, cancel := context.WithTimeout(newE2EContext(t), 20*time.Second)
+	defer cancel()
+
+	toWordMode := chromedp.Tasks{
+		chromedp.Navigate(ts.URL + "/app/"),
+		chromedp.WaitVisible(`#search`, chromedp.ByID),
+		chromedp.Evaluate(`(() => {
+			const sel = document.querySelector('#mode');
+			sel.value = 'word';
+			sel.dispatchEvent(new Event('change'));
+		})()`, nil),
+		chromedp.WaitVisible(`[data-field="corpus"].active`),
+		chromedp.SetValue(`input[name="book"]`, "MAT", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="chapter"]`, "26", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="verse"]`, "28", chromedp.ByQuery),
+		chromedp.SetValue(`select[name="corpus"]`, "TAGNT", chromedp.ByQuery),
+		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
+	}
+
+	var wordCount int
+	var tooltipText, targetAfterHoverClick, targetAfterColdClick string
+	err = chromedp.Run(runCtx,
+		toWordMode,
+		// The panel is per-word, not one flat text node.
+		chromedp.Evaluate(`document.querySelectorAll('.verse-grc .vw').length`, &wordCount),
+
+		// Desktop: hover reveals the summary...
+		chromedp.Evaluate(`document.querySelectorAll('.verse-grc .vw')[1].dispatchEvent(new Event('mouseenter'))`, nil),
+		chromedp.Text(`.gloss-tooltip`, &tooltipText, chromedp.ByQuery),
+		// ...and because it is already showing, one click navigates.
+		chromedp.Evaluate(`document.querySelectorAll('.verse-grc .vw')[1].click()`, nil),
+		chromedp.Evaluate(`(document.querySelector('tr.vw-target') || {}).id || ''`, &targetAfterHoverClick),
+
+		// Touch: no hover at all, so the first click must NOT navigate.
+		toWordMode,
+		chromedp.Evaluate(`document.querySelectorAll('.verse-grc .vw')[1].click()`, nil),
+		chromedp.Evaluate(`(document.querySelector('tr.vw-target') || {}).id || ''`, &targetAfterColdClick),
+	)
+	skipIfNoBrowser(t, err)
+
+	if wordCount != 2 {
+		t.Errorf("verse panel has %d interactive words, want 2 (the fixture's two)", wordCount)
+	}
+	if !strings.Contains(tooltipText, "ἄφεσις") {
+		t.Errorf("hover tooltip = %q, want the word's lemma", tooltipText)
+	}
+	if !strings.Contains(tooltipText, "forgiveness") {
+		t.Errorf("hover tooltip = %q, want the gloss alongside the lemma", tooltipText)
+	}
+	if targetAfterHoverClick != "wordrow-1" {
+		t.Errorf("row targeted after hover+click = %q, want wordrow-1 - a click after hover should navigate", targetAfterHoverClick)
+	}
+	if targetAfterColdClick != "" {
+		t.Errorf("row targeted after a cold click = %q, want none - the first tap should reveal, not navigate", targetAfterColdClick)
+	}
+}
+
 // TestE2EBookDatalistPopulatesFromRealRegistry is the direct test for the
 // book-field autocomplete: confirms the <datalist> is actually populated by
 // the real GET /books fetch on page load (not just that the endpoint

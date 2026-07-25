@@ -409,6 +409,20 @@ td.caveat {
   box-shadow: 0 1px 3px rgba(42, 36, 32, 0.06);
 }
 .verse-grc { font-size: 1.3rem; line-height: 1.8; color: var(--ink); }
+/* Each word in the verse is a handle into its row below (T51). Left
+   unstyled at rest on purpose - the panel is for reading, and a verse
+   underlined word by word stops being prose. The affordance appears on
+   approach. */
+.vw { cursor: pointer; border-radius: 3px; padding: 0 1px; }
+.vw:hover { background: var(--med-bg); }
+.vw:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+/* The row a reader was just sent to. Fades rather than latching, so the
+   apparatus does not accumulate a trail of "important" rows. */
+tr.vw-target > td { background: var(--med-bg); animation: vw-settle 1.6s ease-out; }
+@keyframes vw-settle { from { background: #f3e3bd; } to { background: var(--med-bg); } }
+@media (prefers-reduced-motion: reduce) {
+  tr.vw-target > td { animation: none; }
+}
 .verse-cite {
   margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule-lt);
   font: 500 0.78rem var(--mono); color: var(--faint);

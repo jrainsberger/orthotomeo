@@ -605,7 +605,12 @@ function ensureTooltip() {
 }
 
 function hideTooltip() {
-  if (tooltipEl) tooltipEl.style.display = "none";
+  if (!tooltipEl) return;
+  tooltipEl.style.display = "none";
+  // Clear the owner marker too, or a re-hover of the same word would look
+  // like the tooltip was already showing and navigate on the first click
+  // (T51's tap-then-tap rule reads this).
+  delete tooltipEl.dataset.forWord;
 }
 
 function positionTooltip(target) {
@@ -853,6 +858,94 @@ function renderCitations(cs, sources) {
   resultsEl.appendChild(table);
 }
 
+// --- the verse panel's words as handles into the apparatus (T51) ---------
+//
+// Requested directly: hovering a word in the verse should say what it is,
+// and clicking it should take you to its row below. The panel used to be
+// one flat text node, so the prose and the apparatus were two unconnected
+// things a reader had to correlate by counting.
+//
+// The interaction is the same three lines on every device, because the
+// desktop and touch behaviours fall out of one rule - "if the tooltip is
+// not already showing this word, show it; otherwise navigate":
+//
+//   desktop  hover shows the tooltip, so a click navigates immediately
+//   touch    no hover, so the first tap shows it and the second navigates
+//
+// No pointer-type sniffing, no separate touch branch, and a keyboard user
+// gets the same two steps via focus then Enter.
+
+// wordSummary is what the tooltip says: enough to know what the word is
+// without leaving the verse. Built only from fields the row actually
+// carries - a word with no gloss shows no gloss rather than an empty dash.
+function wordSummary(w) {
+  const grammar = w.grammar ? w.grammar.split(" (")[0] : "";
+  return [w.lemma, w.gloss, grammar].filter(Boolean).join(" · ");
+}
+
+function verseWordNodes(words) {
+  const nodes = [];
+  words.forEach((w, i) => {
+    if (!w.text) return;
+    if (nodes.length > 0) nodes.push(document.createTextNode(" "));
+
+    const detail = wordSummary(w);
+    // role="link" not "button": this moves the reader to a place on the
+    // page, which is what a link does. The row id is the destination.
+    const span = el("span", {
+      class: "vw",
+      text: w.text,
+      tabindex: "0",
+      role: "link",
+      "aria-label": detail ? `${w.text} - ${detail}` : w.text,
+      "aria-describedby": wordRowID(i),
+    });
+
+    const showing = () => tooltipEl && tooltipEl.style.display === "block" && tooltipEl.dataset.forWord === String(i);
+    const show = () => {
+      showStaticTooltip(span, detail || w.text);
+      if (tooltipEl) tooltipEl.dataset.forWord = String(i);
+    };
+    const go = () => {
+      hideTooltip();
+      focusWordRow(i);
+    };
+
+    span.addEventListener("mouseenter", show);
+    span.addEventListener("focus", show);
+    span.addEventListener("mouseleave", hideTooltip);
+    span.addEventListener("blur", hideTooltip);
+    span.addEventListener("click", () => (showing() ? go() : show()));
+    span.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault();
+      // Focus already showed the tooltip, so the key is the second step.
+      go();
+    });
+    nodes.push(span);
+  });
+  return nodes;
+}
+
+function wordRowID(i) {
+  return `wordrow-${i}`;
+}
+
+// focusWordRow scrolls the apparatus row into view and marks it. The mark
+// is removed from any previous row first, so exactly one row is ever
+// highlighted - a trail of highlights would say "these are all relevant",
+// which is not what a reader asked.
+function focusWordRow(i) {
+  const row = document.getElementById(wordRowID(i));
+  if (!row) return;
+  for (const prev of resultsEl.querySelectorAll("tr.vw-target")) prev.classList.remove("vw-target");
+  row.classList.add("vw-target");
+  // scrollIntoView does not consult prefers-reduced-motion on its own, so
+  // ask directly rather than animating at someone who opted out.
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  row.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+}
+
 function renderWords(words) {
   if (words.length === 0) {
     resultsEl.appendChild(el("p", { text: "No results." }));
@@ -864,9 +957,7 @@ function renderWords(words) {
   if (first && first.ref) {
     resultsEl.appendChild(
       el("div", { class: "verse-panel" }, [
-        el("div", { class: "verse-grc", dir: "auto" }, [
-          document.createTextNode(words.map((w) => w.text).filter(Boolean).join(" ")),
-        ]),
+        el("div", { class: "verse-grc", dir: "auto" }, verseWordNodes(words)),
         el("div", { class: "verse-cite" }, [
           document.createTextNode(`${first.ref.book} ${first.ref.chapter}:${first.ref.verse}`),
           document.createTextNode(first.edition ? ` · ${first.edition}` : ""),
@@ -908,7 +999,8 @@ function renderWords(words) {
   ]);
   const tbody = el("tbody", {}, []);
   words.forEach((w, i) => {
-    const row = el("tr", {}, [
+    // id is the destination for the verse panel's click-through (T51).
+    const row = el("tr", { id: wordRowID(i) }, [
       ordinalCell(i + 1),
       origCell(w.text, w.translit),
       lemmaCell(w.lemma, w.edition),

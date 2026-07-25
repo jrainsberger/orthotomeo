@@ -146,6 +146,15 @@ async function runSearch(mode) {
     const res = await fetch(`${MODES[mode].endpoint}?${params.toString()}`);
     const body = await res.json();
     if (!res.ok) {
+      // An over-cap refusal is not a failure, it is the engine keeping its
+      // promise: complete-or-fail taking its fail branch rather than handing
+      // back a truncated list. It carries structured counts, so it gets its
+      // own panel instead of the generic error style.
+      if (typeof body.matched === "number" && typeof body.limit === "number") {
+        statusEl.textContent = "";
+        renderOverCap(mode, body);
+        return;
+      }
       statusEl.textContent = body.error || `request failed (${res.status})`;
       statusEl.classList.add("error");
       return;
@@ -239,12 +248,81 @@ function render(mode, body) {
     return;
   }
   if (mode === "interlinear") {
+    renderSummary(mode, (body.words || []).length, body);
     renderWords(body.words || []);
     renderSources(body.sources || {});
     return;
   }
+  renderSummary(mode, (body.citations || []).length, body);
   renderCitations(body.citations || []);
   renderSources(body.sources || {});
+}
+
+// renderSummary states what was asked and what came back. The count is the
+// point: without it the engine never actually asserts "this is all of them",
+// and complete-or-fail is a claim on the About page rather than something a
+// reader sees hold. The flagged tally is here for the same reason - an
+// exception should be announced, not left to be spotted.
+function renderSummary(mode, n, body) {
+  const rows = body.citations || body.words || [];
+  const flagged = rows.filter((r) => r.confidence && r.confidence !== "High").length;
+  const noun = mode === "interlinear" ? "words" : mode === "verse" || mode === "passage" ? "citations" : "matches";
+
+  const bar = el("div", { class: "result-bar" }, [
+    el("div", { class: "result-what", text: describeQuery(mode) }),
+  ]);
+  const badge = el("div", { class: n === 0 ? "cof cof-empty" : "cof" }, [
+    document.createTextNode(n === 0 ? "no matches - complete" : `${n} ${noun} · complete`),
+  ]);
+  bar.appendChild(badge);
+  if (flagged > 0) {
+    bar.appendChild(el("div", { class: "cof cof-flagged", text: `${flagged} flagged` }));
+  }
+  resultsEl.appendChild(bar);
+}
+
+// describeQuery echoes the query back in the result bar, so a printed or
+// pasted result still says what was asked.
+function describeQuery(mode) {
+  const v = (name) => {
+    const input = document.querySelector(`[data-field="${name}"] [name="${name}"]`);
+    return input && input.value ? input.value.trim() : "";
+  };
+  const parts = [];
+  if (v("book")) {
+    let ref = v("book").toUpperCase();
+    if (v("chapter")) ref += ` ${v("chapter")}`;
+    if (v("verse")) ref += `:${v("verse")}`;
+    parts.push(ref);
+  }
+  if (v("query")) parts.push(v("query"));
+  if (v("phrase")) parts.push(v("phrase"));
+  if (v("dstrong")) parts.push(v("dstrong"));
+  parts.push(mode);
+  if (v("corpus") && mode !== "verse" && mode !== "passage") parts.push(v("corpus"));
+  return parts.filter(Boolean).join(" · ");
+}
+
+// renderOverCap is the refusal, shown as the engine doing its job. It leads
+// with the real count, says why a partial answer was not returned, and points
+// at Count - which is never capped, because it returns numbers rather than
+// citations.
+function renderOverCap(mode, body) {
+  const panel = el("div", { class: "overcap" }, [
+    el("div", { class: "overcap-head" }, [
+      el("div", { class: "overcap-n", text: body.matched.toLocaleString() }),
+      el("div", { class: "overcap-lab", text: "occurrences match" }),
+    ]),
+    el("p", { class: "overcap-body" }, [
+      document.createTextNode(
+        `That is more than this instance returns in one result (limit ${body.limit.toLocaleString()}). ` +
+          "Complete-or-fail means the engine will not hand back a partial or sampled list, so it refuses the query " +
+          "rather than quietly truncating it. Narrow it with a phrase or a more specific lemma - or ask for the count, " +
+          "which is never capped, because it returns numbers rather than citations."
+      ),
+    ]),
+  ]);
+  resultsEl.appendChild(panel);
 }
 
 function el(tag, attrs, children) {

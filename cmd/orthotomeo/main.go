@@ -100,7 +100,7 @@ func emit(e *engine.Engine, citations []retriever.Citation, asJSON bool) error {
 		if err != nil {
 			return err
 		}
-		return writeJSON(citationsPayload{Citations: citations, Sources: srcs, Engine: version.String()})
+		return writeJSON(citationsPayload{Citations: citations, Sources: srcs, Engine: version.Version})
 	}
 	fmt.Println(e.Cite(citations))
 	return nil

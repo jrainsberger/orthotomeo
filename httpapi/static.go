@@ -44,15 +44,26 @@ const versionPlaceholder = "{{VERSION}}"
 // The version is substituted at serve time rather than baked into the file,
 // so the page always states the version actually running.
 func handleLanding(w http.ResponseWriter, r *http.Request) {
-	b, err := fs.ReadFile(staticFS, "landing.html")
+	serveVersionedPage(w, "landing.html")
+}
+
+// handleDocs serves the API and MCP reference. Same version substitution as
+// the landing: the documented response envelope shows the running version, so
+// the example cannot drift from what the endpoints actually return.
+func handleDocs(w http.ResponseWriter, r *http.Request) {
+	serveVersionedPage(w, "docs.html")
+}
+
+func serveVersionedPage(w http.ResponseWriter, name string) {
+	b, err := fs.ReadFile(staticFS, name)
 	if err != nil {
-		http.Error(w, "landing.html not embedded", http.StatusInternalServerError)
+		http.Error(w, name+" not embedded", http.StatusInternalServerError)
 		return
 	}
-	// version.Version, not version.String(): the landing page is public-facing
-	// copy, and a commit hash with a "-dirty" suffix reads as a broken build to
-	// a visitor. The revision is still reported everywhere it is diagnostically
-	// useful - every API and tool response carries version.String().
+	// version.Version, not version.String(): a commit hash with a "-dirty"
+	// suffix reads as a broken build. Every published surface - this page, the
+	// API envelopes, the MCP tool results - reports the bare version;
+	// version.Revision() stays available for local diagnosis.
 	page := strings.ReplaceAll(string(b), versionPlaceholder, version.Version)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write([]byte(page))

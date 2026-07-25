@@ -371,6 +371,7 @@ func TestIndexServesHTML(t *testing.T) {
 	}{
 		{"landing at root", "/", "Cutting straight the word of truth"},
 		{"query tool at /app/", "/app/", `id="search"`},
+		{"api reference at /docs", "/docs", "API and MCP tools"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

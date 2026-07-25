@@ -146,7 +146,7 @@ across editions - see PLAN.md's cross-cutting invariant #4.
 | Root | Contains |
 |---|---|
 | `--reference` | `STEPBible-Data/` (TAGNT, TAHOT, lexicons, morphology codes), `LXX-Swete-1930/` |
-| `--corpus` | `bible-text/` (KJV, ASV, WEB, Brenton, OSS-LXX-lemma), `cross_references.txt` |
+| `--corpus` | `bible-text/` (KJV, ASV, WEB, BSB, Brenton, OSS-LXX-lemma), `cross_references.txt` |
 
 **The exact path under each root is not configurable per run** - it's fixed,
 per source, in [`sources/sources.json`](sources/sources.json)'s `source_file`

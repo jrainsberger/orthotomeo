@@ -276,7 +276,7 @@ func (s *Server) handleInterlinear(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, interlinearResponse{Words: words, Sources: srcs, Engine: version.String()})
+	writeJSON(w, http.StatusOK, interlinearResponse{Words: words, Sources: srcs, Engine: version.Version})
 }
 
 func (s *Server) handleDefine(w http.ResponseWriter, r *http.Request) {

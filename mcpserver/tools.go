@@ -108,7 +108,7 @@ type getVerseArgs struct {
 	Book     string   `json:"book" jsonschema:"USFM book code (e.g. GEN, PSA, MAT, REV) or the full English book name, any case (e.g. Genesis, matthew)"`
 	Chapter  int      `json:"chapter" jsonschema:"chapter number"`
 	Verse    int      `json:"verse" jsonschema:"verse number"`
-	Editions []string `json:"editions" jsonschema:"verse-text editions to fetch verbatim text from: KJV, ASV, WEB, Brenton"`
+	Editions []string `json:"editions" jsonschema:"verse-text editions to fetch verbatim text from: KJV, ASV, WEB, BSB, Brenton"`
 }
 
 type getPassageArgs struct {
@@ -117,7 +117,7 @@ type getPassageArgs struct {
 	StartVerse   int      `json:"start_verse" jsonschema:"first verse of the range, inclusive"`
 	EndChapter   int      `json:"end_chapter" jsonschema:"last chapter of the range, inclusive"`
 	EndVerse     int      `json:"end_verse" jsonschema:"last verse of the range, inclusive"`
-	Editions     []string `json:"editions" jsonschema:"verse-text editions to fetch verbatim text from: KJV, ASV, WEB, Brenton"`
+	Editions     []string `json:"editions" jsonschema:"verse-text editions to fetch verbatim text from: KJV, ASV, WEB, BSB, Brenton"`
 }
 
 type concordLemmaArgs struct {
@@ -209,7 +209,7 @@ func toCitationsResult(cs []retriever.Citation, err error) (citationsResult, err
 	if err != nil {
 		return citationsResult{}, err
 	}
-	return citationsResult{Citations: cs, Sources: srcs, Engine: version.String()}, nil
+	return citationsResult{Citations: cs, Sources: srcs, Engine: version.Version}, nil
 }
 
 // closedWorld is shared by every tool's ToolAnnotations below - none of
@@ -259,7 +259,7 @@ func RegisterTools(s *mcp.Server, e *engine.Engine) {
 		Name:        "resolve_ref",
 		Title:       "Resolve reference",
 		Annotations: readOnlyAnnotations,
-		Description: "Reports, for every per-verse content edition (KJV, ASV, WEB, Brenton, TAGNT, TAHOT, Swete, OSS-LXX-lemma), " +
+		Description: "Reports, for every per-verse content edition (KJV, ASV, WEB, BSB, Brenton, TAGNT, TAHOT, Swete, OSS-LXX-lemma), " +
 			"whether a canonical reference has a counterpart there and where. Cross-edition divergence (a T4b merge/renumber/divide, " +
 			"or a reference simply missing from an edition) is reported as Caveats - never a silent shift.",
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in refArgs) (*mcp.CallToolResult, retriever.Resolution, error) {
@@ -275,7 +275,7 @@ func RegisterTools(s *mcp.Server, e *engine.Engine) {
 		Name:        "get_verse",
 		Title:       "Get verse text",
 		Annotations: readOnlyAnnotations,
-		Description: "Returns verbatim verse text with provenance for one canonical reference, one Citation per requested edition (KJV, ASV, WEB, Brenton).",
+		Description: "Returns verbatim verse text with provenance for one canonical reference, one Citation per requested edition (KJV, ASV, WEB, BSB, Brenton).",
 		InputSchema: schemaFor[getVerseArgs](),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in getVerseArgs) (*mcp.CallToolResult, citationsResult, error) {
 		r, err := ref(e, in.Book, in.Chapter, in.Verse)
@@ -374,7 +374,7 @@ func RegisterTools(s *mcp.Server, e *engine.Engine) {
 		if err != nil {
 			return nil, interlinearResult{}, err
 		}
-		return nil, interlinearResult{Words: words, Sources: srcs, Engine: version.String()}, nil
+		return nil, interlinearResult{Words: words, Sources: srcs, Engine: version.Version}, nil
 	})
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -423,7 +423,7 @@ func RegisterTools(s *mcp.Server, e *engine.Engine) {
 		Description: "Renders Citations (from any of the above tools) as quoted, fully-attributed Markdown bullets - the only sanctioned bridge from a query result to pastable study-document text.",
 		InputSchema: schemaFor[citeArgs](),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in citeArgs) (*mcp.CallToolResult, citeResult, error) {
-		return nil, citeResult{Text: cite.Cite(in.Citations), Engine: version.String()}, nil
+		return nil, citeResult{Text: cite.Cite(in.Citations), Engine: version.Version}, nil
 	})
 }
 

@@ -79,6 +79,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /favicon.ico", handleFavicon)
 	mux.HandleFunc("GET /{$}", handleLanding)
 	mux.HandleFunc("GET /app/{$}", handleIndex)
+	mux.HandleFunc("GET /docs", handleDocs)
+	mux.HandleFunc("GET /docs/{$}", handleDocs)
 	return mux
 }
 
@@ -149,7 +151,7 @@ func citationsPayload(cs []retriever.Citation) (citationsResponse, error) {
 	if err != nil {
 		return citationsResponse{}, err
 	}
-	return citationsResponse{Citations: cs, Sources: srcs, Engine: version.String()}, nil
+	return citationsResponse{Citations: cs, Sources: srcs, Engine: version.Version}, nil
 }
 
 // lookupPayload is define's response - lexicon.Entry itself already has

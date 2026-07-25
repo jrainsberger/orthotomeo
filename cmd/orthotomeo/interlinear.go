@@ -53,7 +53,7 @@ func runInterlinear(args []string) error {
 		return err
 	}
 	if *asJSON {
-		return writeJSON(interlinearPayload{Words: words, Sources: srcs, Engine: version.String()})
+		return writeJSON(interlinearPayload{Words: words, Sources: srcs, Engine: version.Version})
 	}
 	fmt.Println(interlinear.Render(words))
 	return nil

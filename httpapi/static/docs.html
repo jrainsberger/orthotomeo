@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API and MCP tools - orthotomeo</title>
+<meta name="description" content="Reference for orthotomeo's read-only HTTP API and its twelve MCP tools: endpoints, parameters, response shape, and the limits that apply to the public instance.">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Noto+Serif+Hebrew:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/landing.css">
+<link rel="stylesheet" href="/static/docs.css">
+</head>
+<body>
+
+<svg class="svg-defs" aria-hidden="true">
+  <filter id="grain-shadow" x="-30%" y="-20%" width="160%" height="170%" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="20" result="blur"/>
+    <feOffset in="blur" dx="0" dy="16" result="off"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="1" seed="4" result="n"/>
+    <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 6 -2.6" result="grain"/>
+    <feComposite in="off" in2="grain" operator="in" result="gs"/>
+    <feColorMatrix in="gs" type="matrix" values="0 0 0 0 0.16  0 0 0 0 0.14  0 0 0 0 0.12  0 0 0 0.37 0"/>
+  </filter>
+</svg>
+
+<div class="stage">
+<div class="page">
+
+  <div class="masthead">
+    <div class="brand">
+      <svg width="30" height="30" viewBox="0 0 96 96" aria-hidden="true">
+        <circle cx="48" cy="48" r="47" fill="#FBF9F3" stroke="#D6D0C0" stroke-width="1"></circle>
+        <circle cx="48" cy="48" r="43" fill="none" stroke="#D6D0C0" stroke-width="1"></circle>
+        <circle cx="48" cy="48" r="36" fill="none" stroke="#9C7A2E" stroke-width="1"></circle>
+        <text x="48" y="66" text-anchor="middle" font-family="'Noto Serif',Georgia,serif" font-size="46" fill="#1C1B18">&#7936;</text>
+        <rect x="29" y="70" width="38" height="3.5" fill="#8A2E1C"></rect>
+      </svg>
+      <span class="wordmark">orthotomeo</span>
+    </div>
+    <nav class="nav">
+      <a href="/">Home</a>
+      <a href="/app/">App</a>
+      <a href="#http">HTTP</a>
+      <a href="#mcp-tools">MCP</a>
+      <a href="https://github.com/jrainsberger/orthotomeo">GitHub</a>
+    </nav>
+  </div>
+
+  <section class="docs-head">
+    <h1>API and MCP tools</h1>
+    <p class="lede">Two transports over one read-only engine: a GET-only JSON API, and twelve MCP tools for an AI assistant. Both return the same shapes, so a client that knows one knows the other.</p>
+    <p class="note"><strong>Every response is complete or it is an error.</strong> Nothing is truncated, sampled, or summarized. A query matching more than the cap is refused outright, with the exact count, rather than returning a partial list.</p>
+  </section>
+
+  <!-- ============ RESPONSE SHAPE ============ -->
+  <section>
+    <div class="eyebrow">The response shape</div>
+    <p class="para">Every endpoint that returns text returns the same envelope: the rows, a per-edition provenance map added once (not repeated per row), and the engine build that produced it.</p>
+    <div class="panel-ink code">{
+  "citations": [
+    {
+      "ref": { "book": "MAT", "chapter": 26, "verse": 28 },
+      "edition": "TAGNT",
+      "text": "&#7940;&#966;&#949;&#963;&#953;&#957;",
+      "locator": "Mat.26.28#16=NKO",
+      "lemma": "&#7940;&#966;&#949;&#963;&#953;&#962;",
+      "translit": "aphesin",
+      "dstrong": "G0859",
+      "grammar": "N-ASF",
+      "attestation": "NKO",
+      "manuscripts": "NA28+NA27+Tyn+SBL+WH+Treg+TR+Byz",
+      "confidence": "High"
+    }
+  ],
+  "sources": {
+    "TAGNT": {
+      "file": "STEPBible-Data/&hellip;/TAGNT*.txt",
+      "license": "CC BY 4.0",
+      "attribution": "STEPBible.org / Tyndale House Cambridge"
+    }
+  },
+  "engine": "{{VERSION}}"
+}</div>
+    <div class="fielddefs">
+      <div><code>locator</code><span>Where the row lives in its own source file - the receipt for the citation.</span></div>
+      <div><code>confidence</code><span><code>High</code> for a direct row; <code>Flagged</code> when the result was reached through cross-edition alignment or a gap. A <code>Flagged</code> row always carries a <code>caveat</code>.</span></div>
+      <div><code>caveat</code><span>Present only when something must be said out loud - a renumbering, a recension divergence, or an absence. Never silent.</span></div>
+      <div><code>engine</code><span>The build that produced the result, so a citation stays re-derivable.</span></div>
+    </div>
+  </section>
+
+  <!-- ============ HTTP ============ -->
+  <section id="http" class="tint">
+    <div class="eyebrow">HTTP API</div>
+    <p class="para">All endpoints are <code>GET</code>. There is no mutation surface of any kind. A book may be a USFM code or a full English name, in any case (<code>MAT</code>, <code>mat</code>, <code>Matthew</code>).</p>
+
+    <table class="api">
+      <thead><tr><th>Endpoint</th><th>Parameters</th><th>Returns</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>/verse</code></td>
+          <td><code>book</code> <code>chapter</code> <code>verse</code> <code>editions</code></td>
+          <td>Verbatim text for one reference, one citation per requested edition.</td>
+        </tr>
+        <tr>
+          <td><code>/passage</code></td>
+          <td><code>book</code> <code>start_chapter</code> <code>start_verse</code> <code>end_chapter</code> <code>end_verse</code> <code>editions</code></td>
+          <td>The same, for a contiguous range within one book. Verse boundaries preserved, never concatenated.</td>
+        </tr>
+        <tr>
+          <td><code>/concord</code></td>
+          <td><code>query</code> <code>corpus</code> <code>by</code> <code>phrase</code> <code>window</code></td>
+          <td>Every occurrence of a lemma, dStrong, or surface form - or of a phrase, with <code>window</code> words allowed between tokens (<code>0</code> = adjacent).</td>
+        </tr>
+        <tr>
+          <td><code>/parse</code></td>
+          <td><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td>
+          <td>dStrong and expanded morphology for every word in a verse, or one word if <code>word</code> is given.</td>
+        </tr>
+        <tr>
+          <td><code>/attest</code></td>
+          <td><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td>
+          <td>Manuscript attestation as neutral data - the Type code and the editions that carry each word.</td>
+        </tr>
+        <tr>
+          <td><code>/interlinear</code></td>
+          <td><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td>
+          <td>Row-aligned original text, transliteration, lemma, gloss, and grammar. Returns <code>words</code> rather than <code>citations</code>.</td>
+        </tr>
+        <tr>
+          <td><code>/define</code></td>
+          <td><code>dstrong</code></td>
+          <td>One lexicon entry: lemma, transliteration, gloss, and definition where licensing permits.</td>
+        </tr>
+        <tr>
+          <td><code>/books</code></td>
+          <td>none</td>
+          <td>The canonical 66-book registry with every accepted name variant.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="paramdefs">
+      <div><code>editions</code><span>Comma-separated verse-text editions: <code>KJV</code>, <code>ASV</code>, <code>WEB</code>, <code>BSB</code>, <code>Brenton</code>.</span></div>
+      <div><code>corpus</code><span>One word-tagged corpus: <code>TAGNT</code> (Greek NT), <code>TAHOT</code> (Hebrew OT), <code>Swete</code> (LXX surface), <code>OSS-LXX-lemma</code> (LXX lemma).</span></div>
+      <div><code>by</code><span>Match column override: <code>lemma</code>, <code>dstrong</code>, or <code>surface</code>. Omit to auto-detect. <code>surface</code> is never guessed - ask for it explicitly.</span></div>
+      <div><code>word</code><span>1-based word number within the verse. Omit for every word.</span></div>
+    </div>
+
+    <div class="code-label">Example</div>
+    <div class="panel-ink code">curl "https://orthotomeo.app/concord?query=G0859&amp;corpus=TAGNT"</div>
+  </section>
+
+  <!-- ============ MCP ============ -->
+  <section id="mcp-tools">
+    <div class="eyebrow">MCP tools</div>
+    <p class="para">Twelve tools over the same engine. Connect a client to <code>https://orthotomeo.app/mcp</code> - see <a href="/#mcp">the setup steps</a>.</p>
+
+    <table class="api">
+      <thead><tr><th>Tool</th><th>Expects</th><th>Does</th></tr></thead>
+      <tbody>
+        <tr><td><code>resolve_ref</code></td><td><code>book</code> <code>chapter</code> <code>verse</code></td><td>Reports where one canonical reference lives in every edition, and where it does not exist. Absence is data, not an error.</td></tr>
+        <tr><td><code>get_verse</code></td><td><code>book</code> <code>chapter</code> <code>verse</code> <code>editions[]</code></td><td>Verbatim text with provenance, one citation per requested edition.</td></tr>
+        <tr><td><code>get_passage</code></td><td><code>book</code> <code>start_chapter</code> <code>start_verse</code> <code>end_chapter</code> <code>end_verse</code> <code>editions[]</code></td><td>The same across a contiguous single-book range.</td></tr>
+        <tr><td><code>concord_lemma</code></td><td><code>query</code> <code>corpus</code> <code>by</code></td><td>Complete-or-fail concordance for a lemma or Strong's number. Route lookups here rather than recalling occurrences.</td></tr>
+        <tr><td><code>concord_phrase</code></td><td><code>tokens[]</code> <code>corpus</code> <code>window</code></td><td>Every verse where the ordered lemmas co-occur within <code>window</code> words.</td></tr>
+        <tr><td><code>count</code></td><td><code>query</code> <code>corpus</code></td><td>Occurrence tally, total and per book, for the identical query <code>concord_lemma</code> would match. Never capped.</td></tr>
+        <tr><td><code>parse</code></td><td><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td><td>dStrong plus expanded morphology. LXX corpora carry no morphology and are always flagged.</td></tr>
+        <tr><td><code>lemmatize</code></td><td><code>book</code> <code>chapter</code> <code>verse</code> <code>corpus</code></td><td>The ordered lemma list for a verse. Words with no lemma are omitted, never invented.</td></tr>
+        <tr><td><code>attestation</code></td><td><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td><td>Manuscript attestation as neutral text-critical data.</td></tr>
+        <tr><td><code>interlinear</code></td><td><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td><td>Row-aligned original, transliteration, gloss, and grammar.</td></tr>
+        <tr><td><code>lexicon_lookup</code></td><td><code>dstrong</code></td><td>One lexicon entry.</td></tr>
+        <tr><td><code>cite</code></td><td><code>citations[]</code></td><td>Renders citations as fully-attributed Markdown for pasting into notes.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ============ LIMITS ============ -->
+  <section id="limits" class="tint">
+    <div class="eyebrow">Limits on the public instance</div>
+    <p class="para">The hosted instance is public, unauthenticated, and cost-bounded. Local builds (CLI, desktop, self-hosted web) have no caps at all.</p>
+    <div class="limits">
+      <div><strong>60</strong><span>engine queries per hour, per IP</span></div>
+      <div><strong>2,000</strong><span>per day, all callers</span></div>
+      <div><strong>2,000</strong><span>occurrences in one concordance result</span></div>
+    </div>
+    <p class="para">Only requests that reach the engine draw on that budget. Page loads, static assets, <code>/books</code>, MCP handshakes and 404 probes are free.</p>
+    <p class="para">The two bounds do different jobs: the rate limit caps how <em>often</em> you can ask, the result cap caps how <em>expensive</em> one ask can be. A query over the result cap is refused with the exact match count - never silently truncated, which would break complete-or-fail. Call <code>count</code> first for a broad query; it is never capped, because it returns numbers rather than citations.</p>
+    <div class="code-label">A refusal</div>
+    <div class="panel-ink code">{
+  "error": "that query matches 20705 occurrences, more than this instance
+            returns at once (limit 2000) - narrow it to a more specific
+            lemma, or search a smaller range.",
+  "matched": 20705,
+  "limit": 2000
+}</div>
+  </section>
+
+  <div class="foot">
+    <div class="foot-contact">
+      <span class="foot-name">A personal project by Justin Rainsberger</span>
+      <a href="mailto:justin.rainsberger@gmail.com">Email</a>
+      <a href="https://jrainsberger.substack.com/">Substack</a>
+      <a href="https://www.linkedin.com/in/justin-rainsberger">LinkedIn</a>
+      <a href="https://github.com/jrainsberger/orthotomeo">GitHub</a>
+    </div>
+    <div class="foot-meta">
+      <span>orthotomeo {{VERSION}} &middot; MIT License &middot; corpus editions keep their own licenses</span>
+    </div>
+  </div>
+
+</div>
+</div>
+</body>
+</html>

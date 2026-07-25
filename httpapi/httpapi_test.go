@@ -5,7 +5,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -384,6 +386,44 @@ func TestIndexServesHTML(t *testing.T) {
 				t.Errorf("GET %s body does not contain %q - is it serving the other page?", tc.path, tc.wantSubstring)
 			}
 		})
+	}
+}
+
+// TestLandingSocialCardResolves guards the og:image, which fails silently in
+// the worst way: nothing on the site looks wrong, and the breakage only shows
+// up as an empty preview card once a link is already shared. So assert both
+// halves - the page declares an image, and that exact URL's path is served.
+func TestLandingSocialCardResolves(t *testing.T) {
+	ts := newTestServer(t)
+	res, err := http.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatalf("GET /: %v", err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+
+	m := regexp.MustCompile(`<meta property="og:image" content="([^"]+)"`).FindStringSubmatch(string(body))
+	if m == nil {
+		t.Fatal("landing page declares no og:image - shared links will render a blank card")
+	}
+	u, err := url.Parse(m[1])
+	if err != nil {
+		t.Fatalf("og:image is not a URL: %v", err)
+	}
+
+	imgRes, err := http.Get(ts.URL + u.Path)
+	if err != nil {
+		t.Fatalf("GET %s: %v", u.Path, err)
+	}
+	defer imgRes.Body.Close()
+	if imgRes.StatusCode != http.StatusOK {
+		t.Fatalf("og:image %s status = %d, want 200 - the declared card image is not served", u.Path, imgRes.StatusCode)
+	}
+	if ct := imgRes.Header.Get("Content-Type"); !strings.HasPrefix(ct, "image/") {
+		t.Errorf("og:image Content-Type = %q, want an image type", ct)
 	}
 }
 

@@ -2880,12 +2880,39 @@ retyping the reference.
 **The blocker is that the client cannot compute "next".** It has no chapter
 lengths, so it cannot tell that Matthew 1 ends at verse 25.
 
-**Recommended approach:** extend `/books` with per-chapter verse counts. That
-data is immutable for a given build, comes from the checked-in registry and the
-verses spine rather than from a query, and makes prev/next entirely
-client-side with no new endpoint and no extra engine work. `/books` is already
-fetched on every page load and is `classFree` in the rate limiter; it must stay
-that way. Coordinate with T45's caching decision, since this grows the payload.
+**Recommended approach - SUPERSEDED, see the finding below.** The original
+plan was to extend `/books` with per-chapter verse counts.
+
+**Finding (2026-07-25, while implementing): `/books` must not grow this.**
+`/books` is deliberately *not* a database read. `handleBooks` serves
+`books.Registry()`, which decodes the same checked-in `books.json` every
+loader treats as ground truth, marshalled once via `sync.OnceValues` and
+compiled into the binary. That is what makes the autocomplete incapable of
+drifting from the canonical list. Per-chapter verse counts come from the
+`verses` spine in the DB, so folding them in would convert `/books` from a
+compiled-in constant into a corpus query and give up the property on
+purpose.
+
+**Revised recommendation: a separate derived endpoint** (`/chapters` or
+`/spine`) returning book code -> per-chapter verse counts, e.g.
+`{"MAT": [25, 23, 17, ...], ...}`. Roughly 1,189 numbers, a few KB. Built
+once from the spine and cached like `booksBody`, immutable for a given
+build, mechanically derived so invariant #9 holds. `/books` stays exactly
+what it is. Both must remain `classFree` in the rate limiter - they do no
+engine work per request.
+
+**Not started.** The rest of Phase 8 (T47, T48, T49, T51, T52) is landed;
+this ticket stopped at the design fork rather than picking unilaterally,
+because the choice changes the API surface and `/books`'s stated
+guarantee.
+
+**Still open from the original spec:** the corpus-coverage clamp below.
+Note the honest-source problem there too - the client cannot know TAGNT
+stops at Rev 22:21 without either a corpus->section map hardcoded in JS
+(inference, and the kind this codebase avoids) or coverage reported by the
+engine. Prefer the latter, or clamp only at the canonical spine boundaries
+and let an out-of-corpus step surface the engine's own empty result with
+the corpus named.
 
 **DESIGN - the corpus-coverage question.** Verse and Passage run over the
 canonical spine and can roll across chapter and book boundaries freely. **Word

@@ -5,20 +5,78 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>orthotomeo</title>
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&family=Fragment+Mono&family=Noto+Serif:ital@0;1&family=Noto+Serif+Hebrew:wght@400;600&display=swap" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Noto+Serif+Hebrew:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" />
 <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-<header>
-  <div>
-    <h1>orthotomeo</h1>
-    <div class="sub">local, read-only scripture-study engine</div>
-  </div>
-  <button id="printBtn" type="button">print</button>
-</header>
+
+<!-- grainy drop-shadow filter: a blurred silhouette dithered by fractal
+     noise, so the page reads as ink settling into paper rather than a
+     smooth CSS blur. Falls back to a plain box-shadow (see style.css). -->
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <filter id="grain-shadow" x="-30%" y="-20%" width="160%" height="170%" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="20" result="blur" />
+    <feOffset in="blur" dy="16" result="off" />
+    <feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="1" seed="4" result="n" />
+    <feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 6 -2.6" result="grain" />
+    <feComposite in="off" in2="grain" operator="in" result="gs" />
+    <feColorMatrix in="gs" type="matrix" values="0 0 0 0 0.16 0 0 0 0 0.14 0 0 0 0 0.12 0 0 0 0.37 0" />
+  </filter>
+</svg>
+
+<div class="stage">
+<div class="page">
+
+  <header>
+    <a class="brand" href="/">
+      <svg width="30" height="30" viewBox="0 0 96 96" aria-hidden="true">
+        <circle cx="48" cy="48" r="47" fill="#FBF9F3" stroke="#D6D0C0" stroke-width="1"></circle>
+        <circle cx="48" cy="48" r="43" fill="none" stroke="#D6D0C0" stroke-width="1"></circle>
+        <circle cx="48" cy="48" r="36" fill="none" stroke="#9C7A2E" stroke-width="1"></circle>
+        <text x="48" y="66" text-anchor="middle" font-family="'Noto Serif',Georgia,serif" font-size="46" fill="#1C1B18">&#7936;</text>
+        <rect x="29" y="70" width="38" height="3.5" fill="#8A2E1C"></rect>
+      </svg>
+      <span>
+        <span class="wordmark">orthotomeo</span>
+        <span class="sub">read-only scripture-study engine</span>
+      </span>
+    </a>
+    <div class="header-actions">
+      <a href="/">About</a>
+      <a href="https://github.com/jrainsberger/orthotomeo">GitHub</a>
+      <button id="printBtn" type="button">Print</button>
+    </div>
+  </header>
+
+  <!-- Mode is chosen with these pills. The <select> below is kept as the
+       single source of truth for the current mode (app.js reads and watches
+       it); the pills set its value and dispatch "change", so the field-
+       visibility logic has exactly one owner regardless of which control
+       the reader used. -->
+  <nav class="pills" id="modePills" aria-label="Query type">
+    <a class="pill" href="/" data-landing>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="11" x2="12" y2="16"></line><circle cx="12" cy="8" r="0.6" fill="currentColor" stroke="none"></circle></svg>About</a>
+    <button type="button" class="pill" data-mode="verse">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="17" y2="12"></line><line x1="4" y1="17" x2="19" y2="17"></line></svg>Verse</button>
+    <button type="button" class="pill" data-mode="passage">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="10" x2="20" y2="10"></line><line x1="4" y1="14" x2="20" y2="14"></line><line x1="4" y1="18" x2="14" y2="18"></line></svg>Passage</button>
+    <button type="button" class="pill" data-mode="concord">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"></circle><line x1="15" y1="15" x2="20" y2="20"></line></svg>Concordance</button>
+    <button type="button" class="pill" data-mode="parse">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="1"></rect><line x1="9.3" y1="5" x2="9.3" y2="19"></line><line x1="14.7" y1="5" x2="14.7" y2="19"></line></svg>Parse</button>
+    <button type="button" class="pill" data-mode="attest">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 4v14a2 2 0 0 0 2 2h10"></path><line x1="6" y1="9" x2="14" y2="9"></line><line x1="6" y1="13" x2="12" y2="13"></line></svg>Attestation</button>
+    <button type="button" class="pill" data-mode="interlinear">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="8" x2="20" y2="8"></line><line x1="4" y1="16" x2="20" y2="16"></line><line x1="12" y1="8" x2="12" y2="16" stroke-dasharray="1.5 2"></line></svg>Interlinear</button>
+    <button type="button" class="pill" data-mode="define">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="11" y1="8" x2="11" y2="12"></line><circle cx="11" cy="14.5" r="0.6" fill="currentColor" stroke="none"></circle></svg>Define</button>
+  </nav>
+
 <main>
   <form id="search">
-    <select id="mode" name="mode">
+    <select id="mode" name="mode" class="visually-hidden" tabindex="-1" aria-hidden="true">
       <option value="verse">verse</option>
       <option value="passage">passage</option>
       <option value="concord">concord</option>
@@ -28,18 +86,18 @@
       <option value="define">define</option>
     </select>
 
-    <span class="field" data-field="book"><input type="text" name="book" placeholder="book (MAT)" list="books" autocomplete="off" /></span>
-    <span class="field" data-field="chapter"><input type="text" name="chapter" placeholder="chapter" size="4" /></span>
-    <span class="field" data-field="verse"><input type="text" name="verse" placeholder="verse" size="4" /></span>
-    <span class="field" data-field="word"><input type="text" name="word" placeholder="word # (opt)" size="6" /></span>
+    <span class="field" data-field="book"><label class="field-label" for="f-book">Book</label><input id="f-book" type="text" name="book" placeholder="MAT" list="books" autocomplete="off" /></span>
+    <span class="field" data-field="chapter"><label class="field-label" for="f-chapter">Chapter</label><input id="f-chapter" type="text" name="chapter" size="4" /></span>
+    <span class="field" data-field="verse"><label class="field-label" for="f-verse">Verse</label><input id="f-verse" type="text" name="verse" size="4" /></span>
+    <span class="field" data-field="word"><label class="field-label" for="f-word">Word #</label><input id="f-word" type="text" name="word" placeholder="optional" size="6" /></span>
 
-    <span class="field" data-field="start_chapter"><input type="text" name="start_chapter" placeholder="start ch" size="6" /></span>
-    <span class="field" data-field="start_verse"><input type="text" name="start_verse" placeholder="start vs" size="6" /></span>
-    <span class="field" data-field="end_chapter"><input type="text" name="end_chapter" placeholder="end ch" size="6" /></span>
-    <span class="field" data-field="end_verse"><input type="text" name="end_verse" placeholder="end vs" size="6" /></span>
+    <span class="field" data-field="start_chapter"><label class="field-label" for="f-sc">Start ch</label><input id="f-sc" type="text" name="start_chapter" size="6" /></span>
+    <span class="field" data-field="start_verse"><label class="field-label" for="f-sv">Start vs</label><input id="f-sv" type="text" name="start_verse" size="6" /></span>
+    <span class="field" data-field="end_chapter"><label class="field-label" for="f-ec">End ch</label><input id="f-ec" type="text" name="end_chapter" size="6" /></span>
+    <span class="field" data-field="end_verse"><label class="field-label" for="f-ev">End vs</label><input id="f-ev" type="text" name="end_verse" size="6" /></span>
 
     <span class="field" data-field="editions">
-      <label class="field-label">editions</label>
+      <label class="field-label">Editions</label>
       <span class="checkbox-group">
         <label><input type="checkbox" name="editions" value="KJV" checked /> KJV</label>
         <label><input type="checkbox" name="editions" value="ASV" /> ASV</label>
@@ -48,27 +106,29 @@
       </span>
     </span>
     <span class="field" data-field="corpus">
-      <select name="corpus">
+      <label class="field-label" for="f-corpus">Corpus</label>
+      <select id="f-corpus" name="corpus">
         <option value="TAGNT">TAGNT</option>
         <option value="TAHOT">TAHOT</option>
         <option value="Swete">Swete</option>
         <option value="OSS-LXX-lemma">OSS-LXX-lemma</option>
       </select>
     </span>
-    <span class="field" data-field="query"><input type="text" name="query" placeholder="lemma / dStrong / surface" /></span>
+    <span class="field" data-field="query"><label class="field-label" for="f-query">Query</label><input id="f-query" class="grc-input" type="text" name="query" placeholder="lemma / dStrong / surface" /></span>
     <span class="field" data-field="by">
-      <select name="by">
-        <option value="">by: auto</option>
-        <option value="lemma">by: lemma</option>
-        <option value="dstrong">by: dStrong</option>
-        <option value="surface">by: surface</option>
+      <label class="field-label" for="f-by">By</label>
+      <select id="f-by" name="by">
+        <option value="">auto</option>
+        <option value="lemma">lemma</option>
+        <option value="dstrong">dStrong</option>
+        <option value="surface">surface</option>
       </select>
     </span>
-    <span class="field" data-field="phrase"><input type="text" name="phrase" placeholder="phrase tokens (opt)" /></span>
-    <span class="field" data-field="window"><input type="text" name="window" placeholder="window (opt)" size="4" /></span>
-    <span class="field" data-field="dstrong"><input type="text" name="dstrong" placeholder="dStrong (G0859)" /></span>
+    <span class="field" data-field="phrase"><label class="field-label" for="f-phrase">Phrase tokens</label><input id="f-phrase" type="text" name="phrase" placeholder="optional" /></span>
+    <span class="field" data-field="window"><label class="field-label" for="f-window">Window</label><input id="f-window" type="text" name="window" placeholder="opt" size="4" /></span>
+    <span class="field" data-field="dstrong"><label class="field-label" for="f-ds">dStrong or lemma</label><input id="f-ds" type="text" name="dstrong" placeholder="G0859" /></span>
 
-    <button type="submit">search</button>
+    <button type="submit">Search</button>
   </form>
   <datalist id="books"></datalist>
 
@@ -79,7 +139,11 @@
   <div id="results"></div>
   <div id="sources"></div>
 </main>
-<footer class="credit">orthotomeo, an engine by Justin Rainsberger</footer>
+
+  <footer class="credit">orthotomeo, an engine by Justin Rainsberger</footer>
+
+</div>
+</div>
 <script src="/static/app.js"></script>
 </body>
 </html>

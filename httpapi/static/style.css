@@ -1,273 +1,298 @@
-:root {
-  --font-display: "STIX Two Text", Georgia, serif;
-  --font-grc: "Noto Serif", serif;
-  --font-heb: "Noto Serif Hebrew", serif;
-  --font-mono: "Fragment Mono", ui-monospace, Menlo, Consolas, monospace;
-}
+/* orthotomeo query tool - the parchment/manuscript design system.
+   Every class the results use (.xlink, .badge, .caveat, .ordinal, .orig-text,
+   .translit, .mono-cell, .gloss-tooltip, .source-row, .entry-*) is emitted by
+   app.js; this file only dresses them. */
 
-body {
-  --paper: #F5F2EA;
-  --surface: #FBF9F3;
-  --ink: #1C1B18;
-  --ink-muted: #5A5648;
-  --rule: #D6D0C0;
-  --rubric: #8A2E1C;
-  --indigo: #26314C;
-  --gilt: #9C7A2E;
+:root {
+  --paper: #f4eee1;
+  --desk: #e7ddca;
+  --ink: #2a2420;
+  --body: #4a4238;
+  --rust: #8a3324;
+  --rust-dk: #5f2317;
+  --gold: #9c7a2e;
+  --muted: #7a6f5e;
+  --faint: #8f8368;
+  --rule: #d8cfbc;
+  --rule-lt: #eee3d0;
+  --panel: #faf7ef;
+  --ok-fg: #4a6340;
+  --med-bg: #f5ecd6;
+  --med-fg: #7a5c26;
+  --err: #c98a6a;
+  --err-bg: #fdf6f0;
+
+  --serif: "Noto Serif", "Noto Serif Hebrew", Georgia, serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  /* paper grain, ~5% - texture, not dirt. Applied per surface rather than on
+     body alone, because an opaque panel would otherwise bury it. */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
 }
 
 * { box-sizing: border-box; }
-:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
 
 body {
   margin: 0;
-  background: var(--paper);
+  background: var(--desk) var(--grain);
   color: var(--ink);
-  font-family: var(--font-display);
+  font-family: var(--serif);
   line-height: 1.5;
 }
+a { color: var(--rust); text-decoration: none; }
+a:hover { color: var(--rust-dk); text-decoration: underline; }
 
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  clip-path: inset(50%);
+  overflow: hidden; white-space: nowrap;
+}
+
+/* ---- the floating page ---- */
+.stage { position: relative; }
+.stage::before {
+  content: "";
+  position: absolute; top: 0; bottom: 0; left: 50%;
+  transform: translateX(-50%);
+  width: 1300px; max-width: calc(100% + 60px);
+  background: var(--ink);
+  filter: url(#grain-shadow);
+  z-index: 0;
+}
+.page {
+  position: relative; z-index: 1;
+  max-width: 1240px; margin: 0 auto; min-height: 100vh;
+  background: var(--paper) var(--grain);
+  border: 1px solid var(--rule);
+}
+@supports not (filter: url(#grain-shadow)) {
+  .stage::before { display: none; }
+  .page { box-shadow: 0 8px 40px rgba(42, 36, 32, 0.1); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .stage::before { display: none; }
+  .page { box-shadow: 0 8px 40px rgba(42, 36, 32, 0.12); }
+}
+
+/* ---- masthead ---- */
 header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem 1.25rem;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; padding: 20px 40px;
   border-bottom: 1px solid var(--rule);
-  background: var(--surface);
 }
-
-header h1 { font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; margin: 0; color: var(--ink); }
-header .sub { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.04em; color: var(--ink-muted); }
-
-main {
-  max-width: 56rem;
-  margin: 0 auto;
-  padding: 1.25rem;
+.brand { display: flex; align-items: center; gap: 12px; color: inherit; }
+.brand:hover { text-decoration: none; color: inherit; }
+.brand .wordmark { display: block; font-weight: 700; font-size: 1.125rem; }
+.brand .sub { display: block; font-size: 0.78rem; color: var(--muted); margin-top: 1px; }
+.header-actions { display: flex; align-items: center; gap: 20px; font-size: 0.82rem; font-weight: 500; }
+.header-actions a { color: var(--muted); }
+.header-actions a:hover { color: var(--ink); text-decoration: none; }
+#printBtn {
+  background: none; border: 1px solid var(--ink); color: var(--ink);
+  padding: 8px 16px; font: 500 0.82rem var(--serif);
+  border-radius: 2px; cursor: pointer;
 }
+#printBtn:hover { background: rgba(42, 36, 32, 0.04); }
 
-footer.credit {
-  max-width: 56rem;
-  margin: 0 auto;
-  padding: 0.9rem 1.25rem 1.6rem;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--ink-muted);
+/* ---- pill nav ---- */
+.pills {
+  display: flex; flex-wrap: wrap; gap: 9px;
+  padding: 16px 40px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper) var(--grain);
 }
-
-form#search {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  align-items: flex-end;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  padding: 0.75rem;
-  margin-bottom: 1rem;
+.pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 16px; border-radius: 20px;
+  font: 500 0.82rem var(--serif);
+  background: #fff; color: var(--muted);
+  border: 1px solid var(--rule); cursor: pointer;
 }
-
-form#search select, form#search input, form#search button {
-  font: inherit;
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  padding: 0.42rem 0.55rem;
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  background: #fff;
-  color: var(--ink);
+.pill svg { width: 15px; height: 15px; flex: none; }
+.pill:hover { color: var(--ink); border-color: var(--faint); text-decoration: none; }
+.pill[aria-current="true"] {
+  background: var(--ink); color: var(--paper); border-color: var(--ink);
 }
+.pill[aria-current="true"]:hover { color: var(--paper); }
 
-form#search input[type=text] { flex: 1 1 10rem; min-width: 7rem; }
-
-.checkbox-group {
-  display: flex;
-  gap: 0.6rem;
-  align-items: center;
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  background: #fff;
-  padding: 0.42rem 0.6rem;
+/* ---- query form ---- */
+main { padding: 26px 40px 20px; }
+#search {
+  display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end;
+  background: #fff var(--grain);
+  border: 1px solid var(--rule); border-radius: 4px;
+  padding: 20px 24px; margin-bottom: 22px;
+  box-shadow: 0 1px 3px rgba(42, 36, 32, 0.06);
 }
+.field { display: none; flex-direction: column; }
+.field.active { display: flex; }
+.field-label {
+  font: 600 0.68rem var(--serif);
+  letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--faint); margin-bottom: 6px;
+}
+#search input[type="text"], #search select {
+  background: #fff; border: 1px solid var(--rule); border-radius: 3px;
+  padding: 10px 12px; font: 400 0.95rem var(--serif); color: var(--ink);
+  outline: none;
+}
+#search input[type="text"]:focus, #search select:focus { border-color: var(--rust); }
+#search input::placeholder { color: #a99d87; opacity: 1; }
+.grc-input { font-size: 1.05rem; }
+.checkbox-group { display: flex; gap: 14px; flex-wrap: wrap; padding-bottom: 9px; }
 .checkbox-group label {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  color: var(--ink);
-  white-space: nowrap;
-  cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 0.85rem; color: var(--body);
 }
-.checkbox-group input[type="checkbox"] {
-  accent-color: var(--rubric);
-  margin: 0;
-  cursor: pointer;
+#search button[type="submit"] {
+  background: var(--rust); color: var(--paper); border: none;
+  padding: 11px 24px; font: 600 0.88rem var(--serif);
+  border-radius: 3px; cursor: pointer; white-space: nowrap;
 }
+#search button[type="submit"]:hover { background: var(--rust-dk); }
 
-form#search button {
-  background: none;
-  color: var(--rubric);
-  border-color: var(--rubric);
-  border-radius: 4px;
-  padding: 0.45rem 1rem;
-  cursor: pointer;
-  font-weight: 600;
+/* ---- status row ---- */
+.status-row {
+  display: flex; align-items: baseline; gap: 14px;
+  margin-bottom: 12px; flex-wrap: wrap;
 }
-form#search button:hover { background: var(--rubric); color: var(--surface); }
-
-.field { display: none; }
-.field.active { display: flex; align-items: center; }
-.field.active:has(.field-label) { flex-direction: column; align-items: flex-start; gap: 0.2rem; }
-.field-label { font-family: var(--font-mono); font-size: 0.62rem; color: var(--ink-muted); }
-
-.status-row { display: flex; align-items: baseline; gap: 0.8rem; margin-bottom: 0.75rem; }
-#status { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-muted); }
-#status.error { color: var(--rubric); }
-#backLink { font-family: var(--font-mono); font-size: 0.78rem; color: var(--rubric); text-decoration: none; }
-#backLink:hover { text-decoration: underline; }
-
-/* Cross-links (dStrong / lemma / ref cells): real <a> elements, not divs
-   with an onclick - keyboard tab order and Enter-to-activate come free,
-   and a visible focus ring matters here since these are the one part of
-   the results table a keyboard user needs to reach. */
-.xlink {
-  color: var(--rubric);
-  text-decoration: none;
-  border-bottom: 1px dotted var(--rubric);
-  cursor: pointer;
+#status { font-size: 0.88rem; color: var(--muted); }
+#status.error {
+  color: var(--rust); background: var(--err-bg);
+  border: 1px solid var(--err); border-radius: 4px;
+  padding: 14px 18px; font-size: 0.95rem; line-height: 1.6; width: 100%;
 }
-.xlink:hover, .xlink:focus-visible { border-bottom-style: solid; }
-.xlink:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+#backLink { font-size: 0.85rem; }
 
-.mono-cell { font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-muted); }
-
-/* Gloss hover preview: a lightweight "what does this mean" for skimming
-   many dStrong cells without leaving the results table - the click-through
-   to /define still owns the full gloss + definition + translit view. */
-.gloss-tooltip {
-  position: absolute;
-  display: none;
-  z-index: 10;
-  max-width: 22rem;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  padding: 0.4rem 0.6rem;
-  font-family: var(--font-display);
-  font-style: italic;
-  font-size: 0.8rem;
-  color: var(--ink);
-  pointer-events: none;
+/* ---- results table ---- */
+#results { overflow-x: auto; }
+#results table {
+  width: 100%; border-collapse: collapse;
+  background: #fff var(--grain);
+  border: 1px solid var(--rule); border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(42, 36, 32, 0.06);
 }
-
-/* Apparatus table: a left rubric rule + a footnote-style ordinal mark per
-   row, in place of a plain numbered index column - the citation number IS
-   a footnote reference, styled the way a critical edition marks one. */
-table {
-  width: 100%;
-  border-collapse: collapse;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  overflow: hidden;
-  font-size: 0.85rem;
+#results thead tr { background: var(--panel); border-bottom: 1px solid var(--rule); }
+#results th {
+  font: 600 0.68rem var(--serif);
+  letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--muted); text-align: left;
+  padding: 11px 14px; white-space: nowrap;
 }
-
-th, td {
-  padding: 0.55rem 0.65rem;
-  border-bottom: 1px solid var(--rule);
-  text-align: left;
-  vertical-align: top;
+#results td {
+  padding: 12px 14px; vertical-align: top;
+  font-size: 0.9rem; border-bottom: 1px solid var(--rule-lt);
 }
+#results tbody tr:last-child td { border-bottom: none; }
+#results tbody tr:hover { background: #fdfaf3; }
 
-th { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-muted); font-weight: 400; background: var(--surface); }
-tbody tr:last-of-type td { border-bottom: none; }
+td.ordinal { color: var(--faint); font: 400 0.78rem var(--mono); width: 34px; }
+.orig { line-height: 1.3; }
+.orig-text { font-size: 1.15rem; color: var(--ink); }
+.translit { font: italic 400 0.78rem var(--serif); color: var(--faint); margin-top: 2px; }
+.mono-cell { font: 400 0.7rem var(--mono); color: var(--faint); }
+.xlink { font: 500 0.8rem var(--mono); }
+td .xlink { border-bottom: 1px dotted rgba(138, 51, 36, 0.4); }
+td .xlink:hover { text-decoration: none; border-bottom-style: solid; }
 
-td.ordinal {
-  width: 1.8rem;
-  font-family: var(--font-display);
-  font-style: italic;
-  color: var(--rubric);
-  font-size: 0.82rem;
-  text-align: center;
-  border-right: 2px solid var(--rubric);
-}
-
-.orig { font-size: 1.1rem; text-align: right; }
-.orig-text { font-family: var(--font-heb), var(--font-grc); color: var(--indigo); }
-.translit { font-family: var(--font-display); font-style: italic; color: var(--ink-muted); font-size: 0.76rem; }
-
+/* Confidence: High is the norm and renders quietly; anything below it is
+   flagged loudly. A signal-detection choice, not a cosmetic one - a column
+   of identical badges camouflages the one exception that matters. */
 .badge {
   display: inline-block;
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--gilt);
-  border: 1px solid var(--rule);
-  border-radius: 3px;
-  padding: 0.1rem 0.5rem;
+  font: 600 0.66rem var(--serif);
+  letter-spacing: 0.04em; text-transform: uppercase;
+  white-space: nowrap;
+}
+.badge.high {
+  color: var(--faint); font: 400 0.72rem var(--mono);
+  text-transform: none; letter-spacing: 0;
+}
+.badge.flagged {
+  color: var(--med-fg); background: var(--med-bg);
+  padding: 4px 9px; border-radius: 20px;
 }
 
-.caveat { font-family: var(--font-display); font-size: 0.8rem; font-style: italic; color: var(--ink-muted); }
+/* A caveat is the engine declining to assert something. Full row, reads as
+   a note rather than an error - the flag is the feature. */
+td.caveat {
+  background: var(--med-bg);
+  border-left: 3px solid var(--gold);
+  font: 400 0.88rem/1.55 var(--serif);
+  color: var(--body);
+  padding: 11px 16px;
+}
 
-/* Colophon: the scribal note naming a manuscript's origin at its close -
-   reused here for per-result data provenance, the same information a
-   generic "sources" list would carry, but in the vocabulary of the
-   subject matter itself. */
-#sources {
-  margin-top: 1rem;
-  padding-top: 0.8rem;
-  border-top: 1px solid var(--rule);
+.gloss-tooltip {
+  position: absolute; z-index: 40;
+  background: var(--ink); color: #e8dfc9;
+  font: 400 0.8rem var(--serif);
+  padding: 7px 11px; border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(42, 36, 32, 0.28);
+  pointer-events: none; max-width: 280px;
 }
-#sources h2 {
-  font-family: var(--font-display);
-  font-style: italic;
-  font-weight: 400;
-  font-size: 0.85rem;
-  color: var(--ink-muted);
-  margin: 0 0 0.6rem;
-}
-#sources h2::before { content: "\2042  "; color: var(--rubric); font-style: normal; }
-.source-row {
-  display: flex;
-  gap: 0.7rem;
-  align-items: center;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  padding: 0.55rem 0.8rem;
-  margin-bottom: 0.4rem;
-  font-family: var(--font-display);
-  font-style: italic;
-  font-size: 0.82rem;
-  color: var(--ink-muted);
-}
-.source-row .code { font-family: var(--font-mono); font-style: normal; font-weight: 600; color: var(--ink); }
-.source-row .path { flex: 1; }
-.source-row a { color: var(--rubric); }
 
+/* ---- define / lexicon entry ---- */
 .entry-card {
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  padding: 1rem 1.1rem;
+  background: #fff var(--grain);
+  border: 1px solid var(--rule); border-radius: 4px;
+  padding: 24px 28px; max-width: 760px;
+  box-shadow: 0 1px 3px rgba(42, 36, 32, 0.06);
 }
-.entry-heading { display: flex; align-items: baseline; gap: 0.6rem; margin-bottom: 0.6rem; flex-wrap: wrap; }
-.entry-dstrong { font-family: var(--font-mono); font-weight: 600; color: var(--ink); font-size: 0.9rem; }
-.entry-lemma { font-family: var(--font-heb), var(--font-grc); color: var(--indigo); font-size: 1.2rem; }
-.entry-translit { font-family: var(--font-display); font-style: italic; color: var(--ink-muted); font-size: 0.85rem; }
-.entry-gloss { font-family: var(--font-display); font-size: 0.92rem; color: var(--rubric); font-weight: 600; margin-bottom: 0.6rem; }
-.entry-definition { font-family: var(--font-display); color: var(--ink); font-size: 0.86rem; line-height: 1.55; border-top: 1px solid var(--rule); padding-top: 0.6rem; }
+.entry-heading { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+.entry-dstrong { font: 700 0.85rem var(--mono); color: var(--muted); }
+.entry-lemma { font-size: 1.9rem; color: var(--ink); }
+.entry-translit { font: italic 400 0.92rem var(--serif); color: var(--faint); }
+.entry-gloss { font: 600 1.05rem var(--serif); color: var(--rust); margin-bottom: 16px; }
+.entry-definition {
+  border-top: 1px solid var(--rule-lt); padding-top: 16px;
+  font: 400 0.97rem/1.8 var(--serif); color: var(--ink);
+}
+.entry-definition a { border-bottom: 1px dotted rgba(138, 51, 36, 0.4); }
+.entry-definition a:hover { text-decoration: none; border-bottom-style: solid; }
 
+/* ---- colophon: the scribal note naming a manuscript's origin at its
+   close, reused for per-result provenance in the subject's own vocabulary. */
+#sources { margin-top: 32px; padding-top: 22px; border-top: 1px solid var(--rule); }
+#sources:empty { border-top: none; margin-top: 0; padding-top: 0; }
+#sources h2 {
+  font: italic 400 0.88rem var(--serif);
+  color: #9c7a4f; margin: 0 0 14px;
+}
+#sources h2::before { content: "\2767  "; font-style: normal; }
+.source-row {
+  display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+  background: #fff var(--grain);
+  border: 1px solid var(--rule); border-radius: 4px;
+  padding: 14px 18px; margin-bottom: 8px;
+  font-size: 0.85rem; color: var(--muted);
+}
+.source-row .code { font: 700 0.88rem var(--serif); font-style: normal; color: var(--ink); }
+.source-row .path { flex: 1; font: italic 400 0.8rem var(--mono); }
+.source-row a { color: var(--rust); }
+
+.credit { padding: 24px 40px 44px; font-size: 0.82rem; color: var(--faint); }
+
+@media (max-width: 900px) {
+  header, .pills, main { padding-left: 20px; padding-right: 20px; }
+  .credit { padding-left: 20px; padding-right: 20px; }
+  .header-actions a { display: none; }
+}
+
+/* ---- print: the page becomes a page ---- */
 @media print {
-  form#search, header .sub, #printBtn, .status-row, #backLink { display: none; }
+  body { background: #fff; }
+  .stage::before, .pills, #search, .header-actions, #printBtn,
+  .status-row, #backLink { display: none !important; }
+  .page { border: none; max-width: none; background: #fff; }
   header { border-bottom: 2px solid #000; }
-  body { background: #fff; color: #000; }
-  table { border-color: #000; }
-  th, td { border-color: #000; }
-  td.ordinal { border-right-color: #000; color: #000; }
-  .badge, .entry-card, .source-row { border: 1px solid #000 !important; color: #000 !important; }
+  #results table, .entry-card, .source-row { box-shadow: none; border-color: #000; }
+  #results td, #results th { padding: 6px 8px; border-color: #999; }
+  td.caveat { border-left-color: #000; }
+  .badge.flagged { border: 1px solid #000; }
   tr { page-break-inside: avoid; }
   #sources { border-top: 2px solid #000; page-break-inside: avoid; }
 }

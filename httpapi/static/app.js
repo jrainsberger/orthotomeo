@@ -166,6 +166,7 @@ function crossLinkTo(mode, fieldValues) {
 
   modeSelect.value = mode;
   showFieldsFor(mode);
+  syncPills(mode);
   for (const [name, value] of Object.entries(fieldValues)) {
     setFieldValue(name, value);
   }
@@ -179,6 +180,7 @@ backLinkEl.addEventListener("click", (ev) => {
   updateBackLink();
   modeSelect.value = prev.mode;
   showFieldsFor(prev.mode);
+  syncPills(prev.mode);
   applyParams(prev.mode, prev.params);
   runSearch(prev.mode);
 });
@@ -189,8 +191,39 @@ function showFieldsFor(mode) {
   }
 }
 
-modeSelect.addEventListener("change", () => showFieldsFor(modeSelect.value));
+// The pill nav is the visible mode control; the (visually hidden) <select>
+// stays the single source of truth. Pills write to it and dispatch "change",
+// so field visibility has exactly one owner no matter which control moved -
+// including crossLinkTo(), which sets modeSelect.value directly and would
+// otherwise leave the pills lying about the current mode.
+const modePills = document.getElementById("modePills");
+
+function syncPills(mode) {
+  if (!modePills) return;
+  for (const pill of modePills.querySelectorAll("[data-mode]")) {
+    const on = pill.dataset.mode === mode;
+    // aria-current carries the state for assistive tech AND drives the
+    // active styling, so the two can never disagree.
+    if (on) pill.setAttribute("aria-current", "true");
+    else pill.removeAttribute("aria-current");
+  }
+}
+
+if (modePills) {
+  modePills.addEventListener("click", (ev) => {
+    const pill = ev.target.closest("[data-mode]");
+    if (!pill) return;
+    modeSelect.value = pill.dataset.mode;
+    modeSelect.dispatchEvent(new Event("change"));
+  });
+}
+
+modeSelect.addEventListener("change", () => {
+  showFieldsFor(modeSelect.value);
+  syncPills(modeSelect.value);
+});
 showFieldsFor(modeSelect.value);
+syncPills(modeSelect.value);
 
 document.getElementById("search").addEventListener("submit", (ev) => {
   ev.preventDefault();

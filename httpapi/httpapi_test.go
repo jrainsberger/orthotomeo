@@ -350,18 +350,59 @@ func TestOnlyGETIsAllowed(t *testing.T) {
 	}
 }
 
+// TestIndexServesHTML pins the two-surface split: "/" is the landing page
+// (reading about the project) and "/app/" is the query tool (using it). Both
+// must serve HTML, and each must serve its OWN page - a regression that
+// pointed both at the same file would still pass a status-and-content-type
+// check, so each is identified by a string only it contains.
 func TestIndexServesHTML(t *testing.T) {
+	ts := newTestServer(t)
+	cases := []struct {
+		name, path, wantSubstring string
+	}{
+		{"landing at root", "/", "Cutting straight the word of truth"},
+		{"query tool at /app/", "/app/", `id="search"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := http.Get(ts.URL + tc.path)
+			if err != nil {
+				t.Fatalf("GET %s: %v", tc.path, err)
+			}
+			defer res.Body.Close()
+			if res.StatusCode != http.StatusOK {
+				t.Fatalf("GET %s status = %d, want 200", tc.path, res.StatusCode)
+			}
+			if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+				t.Errorf("Content-Type = %q, want text/html", ct)
+			}
+			body, err := io.ReadAll(res.Body)
+			if err != nil {
+				t.Fatalf("read body: %v", err)
+			}
+			if !strings.Contains(string(body), tc.wantSubstring) {
+				t.Errorf("GET %s body does not contain %q - is it serving the other page?", tc.path, tc.wantSubstring)
+			}
+		})
+	}
+}
+
+// TestLandingLinksToApp guards the one link that makes the two-surface split
+// navigable: if the landing's call to action drifts away from /app/, the
+// front door stops opening onto the tool.
+func TestLandingLinksToApp(t *testing.T) {
 	ts := newTestServer(t)
 	res, err := http.Get(ts.URL + "/")
 	if err != nil {
 		t.Fatalf("GET /: %v", err)
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d, want 200", res.StatusCode)
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
 	}
-	if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
-		t.Errorf("Content-Type = %q, want text/html", ct)
+	if !strings.Contains(string(body), `href="/app/"`) {
+		t.Error(`landing page has no href="/app/" - the query tool is unreachable from the front door`)
 	}
 }
 

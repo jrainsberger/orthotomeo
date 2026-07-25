@@ -61,8 +61,14 @@ func (r *runningServer) port() string {
 // ".localhost" host resolves to loopback) rather than a bare
 // "127.0.0.1:port" - matches the house *.localhost test-domain convention
 // and Footsteps' own "footsteps.localhost" precedent.
+//
+// It points at /app/ rather than "/": "/" is the landing page, which exists
+// to explain the project to someone who arrived at a URL. Anyone who has
+// launched the desktop app has already decided to use it, so sending them
+// through the front door first would be a step backwards. The landing is
+// still served and still reachable from the app's About link.
 func (r *runningServer) url() string {
-	return "http://orthotomeo.localhost:" + r.port() + "/"
+	return "http://orthotomeo.localhost:" + r.port() + "/app/"
 }
 
 // shutdown stops the HTTP server cleanly (in-flight requests get up to 5s

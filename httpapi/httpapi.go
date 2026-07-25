@@ -60,14 +60,24 @@ func (s *Server) registerAPIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /books", handleBooks)
 }
 
-// Handler returns the routed http.Handler: the API endpoints under their
-// own paths, plus the embedded static UI at "/" for everything else.
+// Handler returns the routed http.Handler: the API endpoints under their own
+// paths, the embedded assets under /static/, the public landing page at "/",
+// and the query tool at "/app/".
+//
+// The split is deliberate and identical in every deployment. "/" is for
+// reading about the project; "/app/" is for using it. Keeping one routing
+// model everywhere means a link is valid wherever it is pasted, and the
+// difference between the local build and the public one is chrome copy
+// rather than structure. A launcher that wants to skip the front door (the
+// desktop app, which has already made the choice for the user) opens
+// "/app/" directly instead of being served a different tree.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.registerAPIRoutes(mux)
 	mux.Handle("GET /static/", cacheStatic(http.StripPrefix("/static/", http.FileServerFS(staticFS))))
 	mux.HandleFunc("GET /favicon.ico", handleFavicon)
-	mux.HandleFunc("GET /{$}", handleIndex)
+	mux.HandleFunc("GET /{$}", handleLanding)
+	mux.HandleFunc("GET /app/{$}", handleIndex)
 	return mux
 }
 

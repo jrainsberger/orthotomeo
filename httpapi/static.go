@@ -22,9 +22,25 @@ func mustSub(f embed.FS, dir string) fs.FS {
 }
 
 func handleIndex(w http.ResponseWriter, r *http.Request) {
-	b, err := fs.ReadFile(staticFS, "index.html")
+	servePage(w, "index.html")
+}
+
+// handleLanding serves the public front door at "/" - the project's own
+// description, worked example, corpus list, and MCP connection details. The
+// query tool lives at /app/ instead, so the two audiences are not forced
+// through each other: someone who arrives at orthotomeo.app is reading, and
+// someone at /app/ is working.
+func handleLanding(w http.ResponseWriter, r *http.Request) {
+	servePage(w, "landing.html")
+}
+
+// servePage writes one embedded HTML page. A missing file is a build error
+// (the assets are compiled in), never a runtime condition a visitor can
+// trigger, so it surfaces as a 500 rather than a 404.
+func servePage(w http.ResponseWriter, name string) {
+	b, err := fs.ReadFile(staticFS, name)
 	if err != nil {
-		http.Error(w, "index.html not embedded", http.StatusInternalServerError)
+		http.Error(w, name+" not embedded", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

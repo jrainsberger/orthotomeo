@@ -66,7 +66,7 @@ func TestE2EIndexPageLoadsSearchForm(t *testing.T) {
 
 	var title string
 	err = chromedp.Run(runCtx,
-		chromedp.Navigate(ts.URL+"/"),
+		chromedp.Navigate(ts.URL+"/app/"),
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Title(&title),
 	)
@@ -98,7 +98,7 @@ func TestE2EParseSearchRendersResultsTable(t *testing.T) {
 
 	var resultsText string
 	err = chromedp.Run(runCtx,
-		chromedp.Navigate(ts.URL+"/"),
+		chromedp.Navigate(ts.URL+"/app/"),
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		// Real change event, not just a property set - app.js's mode
 		// listener (showFieldsFor) must actually fire to reveal the
@@ -150,7 +150,7 @@ func TestE2EVerseSearchReadsMultiSelectEditions(t *testing.T) {
 
 	var resultsText string
 	err = chromedp.Run(runCtx,
-		chromedp.Navigate(ts.URL+"/"),
+		chromedp.Navigate(ts.URL+"/app/"),
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		// mode defaults to "verse", so its fields are already active - just
 		// check a second edition (KJV is already checked by default).
@@ -200,7 +200,7 @@ func TestE2EVerseRefCellIsPlainTextNotACrossLink(t *testing.T) {
 	var xlinkCount int
 	var refText string
 	err = chromedp.Run(runCtx,
-		chromedp.Navigate(ts.URL+"/"),
+		chromedp.Navigate(ts.URL+"/app/"),
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.SetValue(`input[name="book"]`, "MAT", chromedp.ByQuery),
 		chromedp.SetValue(`input[name="chapter"]`, "26", chromedp.ByQuery),
@@ -238,7 +238,7 @@ func TestE2EDStrongLinkNavigatesToDefine(t *testing.T) {
 
 	var mode, entryText string
 	err = chromedp.Run(runCtx,
-		chromedp.Navigate(ts.URL+"/"),
+		chromedp.Navigate(ts.URL+"/app/"),
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
@@ -285,7 +285,7 @@ func TestE2ELemmaLinkNavigatesToConcord(t *testing.T) {
 
 	var mode, resultsText string
 	err = chromedp.Run(runCtx,
-		chromedp.Navigate(ts.URL+"/"),
+		chromedp.Navigate(ts.URL+"/app/"),
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
@@ -333,7 +333,7 @@ func TestE2EBackLinkRestoresPriorResults(t *testing.T) {
 
 	var modeAfterBack, resultsAfterBack string
 	err = chromedp.Run(runCtx,
-		chromedp.Navigate(ts.URL+"/"),
+		chromedp.Navigate(ts.URL+"/app/"),
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
@@ -385,7 +385,7 @@ func TestE2EDStrongHoverShowsGlossTooltip(t *testing.T) {
 
 	var tooltipText string
 	err = chromedp.Run(runCtx,
-		chromedp.Navigate(ts.URL+"/"),
+		chromedp.Navigate(ts.URL+"/app/"),
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
@@ -431,7 +431,7 @@ func TestE2EBookDatalistPopulatesFromRealRegistry(t *testing.T) {
 	var optionCount int
 	var firstOptionValue string
 	err = chromedp.Run(runCtx,
-		chromedp.Navigate(ts.URL+"/"),
+		chromedp.Navigate(ts.URL+"/app/"),
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Poll(`document.querySelectorAll('#books option').length === 66`, nil, chromedp.WithPollingTimeout(5*time.Second)),
 		chromedp.Evaluate(`document.querySelectorAll('#books option').length`, &optionCount),

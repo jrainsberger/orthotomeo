@@ -202,23 +202,18 @@ td.ordinal { color: var(--faint); font: 400 0.78rem var(--mono); width: 34px; }
 td .xlink { border-bottom: 1px dotted rgba(138, 51, 36, 0.4); }
 td .xlink:hover { text-decoration: none; border-bottom-style: solid; }
 
-/* Confidence: High is the norm and renders quietly; anything below it is
-   flagged loudly. A signal-detection choice, not a cosmetic one - a column
-   of identical badges camouflages the one exception that matters. */
+/* Confidence is a value on every row, so it reads as one: a pill either way.
+   High sits quiet in green, Flagged carries the warmer tone and always has a
+   note under it - the difference is legible without either becoming noise. */
 .badge {
   display: inline-block;
   font: 600 0.66rem var(--serif);
   letter-spacing: 0.04em; text-transform: uppercase;
   white-space: nowrap;
-}
-.badge.high {
-  color: var(--faint); font: 400 0.72rem var(--mono);
-  text-transform: none; letter-spacing: 0;
-}
-.badge.flagged {
-  color: var(--med-fg); background: var(--med-bg);
   padding: 4px 9px; border-radius: 20px;
 }
+.badge.high { color: var(--ok-fg); background: var(--ok-bg); }
+.badge.flagged { color: var(--med-fg); background: var(--med-bg); }
 
 /* A caveat is the engine declining to assert something. Full row, reads as
    a note rather than an error - the flag is the feature. */
@@ -420,3 +415,32 @@ a.btn-concord:hover { color: var(--paper); text-decoration: none; opacity: 0.92;
 /* TBESG indent marker, rendered as indentation rather than shown as "__" */
 .def-indent { display: inline-block; width: 1.7em; }
 .entry-definition .def-ref { font: inherit; font-size: 0.95em; }
+
+/* ---- per-row actions and the provenance drawer ---- */
+.rowact-cell { white-space: nowrap; }
+.rowact { display: inline-flex; gap: 4px; }
+.iconbtn {
+  background: none; border: 1px solid transparent; border-radius: 3px;
+  padding: 4px; cursor: pointer; color: var(--muted); line-height: 0;
+}
+.iconbtn svg { width: 15px; height: 15px; }
+.iconbtn:hover { background: var(--panel); border-color: var(--rule); color: var(--ink); }
+.iconbtn.on { background: var(--panel); border-color: var(--rule); color: var(--ink); }
+
+.prov-row td { background: var(--panel); border-bottom: 1px solid var(--rule); }
+.prov {
+  display: flex; gap: 28px; align-items: flex-start;
+  flex-wrap: wrap; padding: 4px 0;
+}
+.prov-k {
+  font: 600 0.62rem var(--mono); letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--faint); margin-bottom: 4px;
+}
+.prov-v { font: 400 0.78rem var(--mono); color: var(--body); }
+.prov-mdwrap { flex: 1; min-width: 300px; }
+.prov-md {
+  background: var(--ink); color: #e8dfc9; border-radius: 4px;
+  padding: 11px 13px; font: 400 0.72rem/1.6 var(--mono);
+  white-space: pre-wrap; word-break: break-word;
+}
+.prov-copy { align-self: flex-end; padding: 7px 14px; font-size: 0.78rem; }

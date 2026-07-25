@@ -257,7 +257,7 @@ function render(mode, body) {
     return;
   }
   renderSummary(mode, (body.citations || []).length, body);
-  renderCitations(body.citations || []);
+  renderCitations(body.citations || [], body.sources || {});
   renderSources(body.sources || {});
 }
 
@@ -283,8 +283,8 @@ function renderSummary(mode, n, body) {
   }
   resultsEl.appendChild(bar);
 
-  // The quiet/loud convention needs stating once, or a reader cannot tell
-  // that the muted "High" is a value rather than an absence.
+  // Stated once so the two values are readable without hovering: what High
+  // asserts, and what a Flagged row is telling you to go check.
   if (n > 0) {
     resultsEl.appendChild(
       el("div", { class: "legend" }, [
@@ -292,7 +292,7 @@ function renderSummary(mode, n, body) {
         el("span", { class: "badge high", text: "High" }),
         el("span", { text: "exact from the corpus" }),
         el("span", { class: "badge flagged", text: "Flagged" }),
-        el("span", { text: "alignment or a gap - always carries a note" }),
+        el("span", { text: "reached by alignment, or a gap - always carries a note" }),
       ])
     );
   }
@@ -605,7 +605,117 @@ async function fetchGlossPreview(target, dstrong) {
 
 // --- render --------------------------------------------------------------
 
-function renderCitations(cs) {
+// citationMarkdown renders one row the way a study note wants it: the word,
+// where it is, what it is, and who to credit - on one line, so a pasted
+// citation carries its own provenance rather than pointing back at a UI.
+function citationMarkdown(c, src) {
+  const ref = c.ref ? `${c.ref.book} ${c.ref.chapter}:${c.ref.verse}` : "";
+  const bits = [];
+  if (c.lemma) bits.push(`lemma ${c.lemma}`);
+  if (c.dstrong) bits.push(c.dstrong);
+  if (c.grammar) bits.push(c.grammar.split(" (")[0]);
+  const grammar = bits.length ? `, ${bits.join(" / ")}` : "";
+  const ms = c.manuscripts ? ` ${c.manuscripts}.` : "";
+  const credit = src
+    ? ` - ${[src.attribution, src.license].filter(Boolean).join(", ")}`
+    : "";
+  const text = c.text ? `${c.text} - ` : "";
+  return `> ${text}${ref} (${c.edition})${grammar}.${ms}${credit}`;
+}
+
+// copyText puts a string on the clipboard and confirms it on the button
+// itself. Deliberately not a toast: the acknowledgement belongs where the
+// click happened.
+function copyText(text, btn) {
+  const done = () => {
+    const was = btn.textContent;
+    btn.textContent = "Copied";
+    setTimeout(() => { btn.textContent = was; }, 1400);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, () => {});
+    return;
+  }
+  const ta = el("textarea", { class: "visually-hidden" });
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); done(); } catch (e) { /* clipboard unavailable */ }
+  ta.remove();
+}
+
+function iconButton(title, pathSVG, onClick) {
+  const b = el("button", { type: "button", class: "iconbtn", title, "aria-label": title });
+  b.innerHTML = pathSVG;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+const ICON_COPY =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="1.5"></rect><path d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1"></path></svg>';
+const ICON_INFO =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="11" y1="10" x2="11" y2="15"></line><circle cx="11" cy="7.5" r="0.6" fill="currentColor" stroke="none"></circle></svg>';
+
+// provenanceRow is the receipt for one citation: which source, where in it,
+// which file, under what licence - plus the citation as Markdown, ready to
+// paste. "Cited down to the row" is the whole claim; this is where a reader
+// can actually check it.
+function provenanceRow(c, src, colspan) {
+  const md = citationMarkdown(c, src);
+  const mdPanel = el("div", { class: "prov-md", text: md });
+  const copyBtn = el("button", { type: "button", class: "btn-secondary prov-copy", text: "Copy" });
+  copyBtn.addEventListener("click", () => copyText(md, copyBtn));
+
+  const field = (k, v) =>
+    el("div", { class: "prov-field" }, [
+      el("div", { class: "prov-k", text: k }),
+      el("div", { class: "prov-v", text: v || "-" }),
+    ]);
+
+  return el("tr", { class: "prov-row" }, [
+    el("td", { colspan: String(colspan) }, [
+      el("div", { class: "prov" }, [
+        field("Source", [c.edition, src && src.attribution].filter(Boolean).join(" · ")),
+        field("Locator", c.locator),
+        field("File", src && src.file),
+        field("License", src && src.license),
+        el("div", { class: "prov-mdwrap" }, [
+          el("div", { class: "prov-k", text: "Copy as Markdown" }),
+          mdPanel,
+        ]),
+        copyBtn,
+      ]),
+    ]),
+  ]);
+}
+
+// rowActions is the per-row pair: copy this citation, or open its receipt.
+// The drawer is inserted directly after its own row and toggled in place,
+// so the provenance stays attached to the thing it describes.
+function rowActions(c, src, tbody, colspan) {
+  const wrap = el("span", { class: "rowact" });
+  const copyBtn = iconButton("Copy citation as Markdown", ICON_COPY, () =>
+    copyText(citationMarkdown(c, src), copyBtn)
+  );
+  let drawer = null;
+  const infoBtn = iconButton("Show provenance", ICON_INFO, () => {
+    if (drawer) {
+      drawer.remove();
+      drawer = null;
+      infoBtn.classList.remove("on");
+      return;
+    }
+    drawer = provenanceRow(c, src, colspan);
+    const host = infoBtn.closest("tr");
+    host.after(drawer);
+    infoBtn.classList.add("on");
+  });
+  wrap.appendChild(copyBtn);
+  wrap.appendChild(infoBtn);
+  return wrap;
+}
+
+function renderCitations(cs, sources) {
   if (cs.length === 0) {
     resultsEl.appendChild(el("p", { text: "No results." }));
     return;
@@ -623,11 +733,14 @@ function renderCitations(cs) {
         el("th", { text: "type" }),
         el("th", { text: "manuscripts" }),
         el("th", { text: "confidence" }),
+        el("th", { "aria-label": "row actions" }),
       ]),
     ]),
   ]);
+  const COLSPAN = 11;
   const tbody = el("tbody", {}, []);
   cs.forEach((c, i) => {
+    const src = (sources || {})[c.edition];
     const row = el("tr", {}, [
       ordinalCell(i + 1),
       refCell(c.ref, c.edition),
@@ -639,10 +752,11 @@ function renderCitations(cs) {
       el("td", { title: attestationTitle(c.attestation) }, [document.createTextNode(c.attestation || "")]),
       el("td", { class: "mono-cell", text: c.manuscripts || "" }),
       el("td", {}, [confidenceBadge(c.confidence, c.caveat)]),
+      el("td", { class: "rowact-cell" }, [rowActions(c, src, tbody, COLSPAN)]),
     ]);
     tbody.appendChild(row);
     if (c.caveat) {
-      const cav = el("tr", {}, [el("td", { colspan: "10", class: "caveat", text: c.caveat })]);
+      const cav = el("tr", {}, [el("td", { colspan: String(COLSPAN), class: "caveat", text: c.caveat })]);
       tbody.appendChild(cav);
     }
   });

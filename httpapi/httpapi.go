@@ -28,6 +28,7 @@ import (
 	"github.com/jrainsberger/orthotomeo/interlinear"
 	"github.com/jrainsberger/orthotomeo/lexicon"
 	"github.com/jrainsberger/orthotomeo/retriever"
+	"github.com/jrainsberger/orthotomeo/version"
 )
 
 // Server wraps the one engine.Engine every handler delegates through - no
@@ -100,12 +101,18 @@ func (s *Server) APIHandler() http.Handler {
 type citationsResponse struct {
 	Citations []retriever.Citation            `json:"citations"`
 	Sources   map[string]retriever.SourceInfo `json:"sources,omitempty"`
+	// Engine is which build produced this result - see mcpserver's
+	// citationsResult for why it is carried once per response rather than
+	// per Citation, and why a package constant is authoritative for both the
+	// binary and the data it read.
+	Engine string `json:"engine"`
 }
 
 // interlinearResponse mirrors citationsResponse for T35's Word shape.
 type interlinearResponse struct {
 	Words   []interlinear.Word              `json:"words"`
 	Sources map[string]retriever.SourceInfo `json:"sources,omitempty"`
+	Engine  string                          `json:"engine"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -142,7 +149,7 @@ func citationsPayload(cs []retriever.Citation) (citationsResponse, error) {
 	if err != nil {
 		return citationsResponse{}, err
 	}
-	return citationsResponse{Citations: cs, Sources: srcs}, nil
+	return citationsResponse{Citations: cs, Sources: srcs, Engine: version.String()}, nil
 }
 
 // lookupPayload is define's response - lexicon.Entry itself already has

@@ -16,6 +16,7 @@ import (
 	"github.com/jrainsberger/orthotomeo/engine"
 	"github.com/jrainsberger/orthotomeo/sources"
 	"github.com/jrainsberger/orthotomeo/store"
+	"github.com/jrainsberger/orthotomeo/version"
 )
 
 // buildFixture writes a minimal real DB (one lexicon entry, no words/verses
@@ -31,6 +32,12 @@ func buildFixture(t *testing.T) string {
 	}
 	if err := store.ApplySchema(db); err != nil {
 		t.Fatalf("schema: %v", err)
+	}
+	// Stamp the build info engine.Open now requires: it refuses a DB whose
+	// engine version differs from the binary's, so a fixture must look like
+	// one cmd/build produced.
+	if err := store.StampBuildInfo(db, version.Version, "test"); err != nil {
+		t.Fatalf("stamp build info: %v", err)
 	}
 	if _, err := sources.Seed(db); err != nil {
 		t.Fatalf("seed sources: %v", err)

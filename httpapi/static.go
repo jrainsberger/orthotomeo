@@ -4,6 +4,9 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"strings"
+
+	"github.com/jrainsberger/orthotomeo/version"
 )
 
 //go:embed static
@@ -25,13 +28,30 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 	servePage(w, "index.html")
 }
 
+// versionPlaceholder is the token in landing.html that handleLanding
+// replaces with the running version. A placeholder rather than a hardcoded
+// string in the HTML, because a version that has to be edited by hand in a
+// second place is a version that eventually disagrees with the binary - the
+// exact class of drift this whole mechanism exists to remove.
+const versionPlaceholder = "{{VERSION}}"
+
 // handleLanding serves the public front door at "/" - the project's own
 // description, worked example, corpus list, and MCP connection details. The
 // query tool lives at /app/ instead, so the two audiences are not forced
 // through each other: someone who arrives at orthotomeo.app is reading, and
 // someone at /app/ is working.
+//
+// The version is substituted at serve time rather than baked into the file,
+// so the page always states the version actually running.
 func handleLanding(w http.ResponseWriter, r *http.Request) {
-	servePage(w, "landing.html")
+	b, err := fs.ReadFile(staticFS, "landing.html")
+	if err != nil {
+		http.Error(w, "landing.html not embedded", http.StatusInternalServerError)
+		return
+	}
+	page := strings.ReplaceAll(string(b), versionPlaceholder, version.String())
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(page))
 }
 
 // servePage writes one embedded HTML page. A missing file is a build error

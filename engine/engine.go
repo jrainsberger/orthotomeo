@@ -20,6 +20,7 @@ import (
 	"github.com/jrainsberger/orthotomeo/parse"
 	"github.com/jrainsberger/orthotomeo/retriever"
 	"github.com/jrainsberger/orthotomeo/store"
+	"github.com/jrainsberger/orthotomeo/version"
 
 	_ "modernc.org/sqlite"
 )
@@ -28,7 +29,8 @@ import (
 // The fields are unexported: no transport can reach into it for a *sql.DB,
 // nor raise the concordance ceiling an operator fixed at Open.
 type Engine struct {
-	db *sql.DB
+	db        *sql.DB
+	buildInfo store.BuildInfo
 	// maxResults bounds ConcordLemma/ConcordPhrase. Set once by Open from
 	// an Option and never mutated afterwards - see Option's doc comment for
 	// why there is deliberately no setter.
@@ -116,24 +118,55 @@ func Open(dbPath string, opts ...Option) (*Engine, error) {
 		db.Close()
 		return nil, fmt.Errorf("ping %s: %w", dbPath, err)
 	}
-	var version int
-	if err := db.QueryRow(`PRAGMA user_version;`).Scan(&version); err != nil {
+	var schemaVersion int
+	if err := db.QueryRow(`PRAGMA user_version;`).Scan(&schemaVersion); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("read schema version: %w", err)
 	}
-	if version < store.SchemaVersion {
+	if schemaVersion < store.SchemaVersion {
 		db.Close()
 		return nil, fmt.Errorf(
 			"%s was built against an older schema (version %d, want %d) - "+
 				"delete it and rebuild via cmd/build (see README.md)",
-			dbPath, version, store.SchemaVersion)
+			dbPath, schemaVersion, store.SchemaVersion)
 	}
-	e := &Engine{db: db}
+	// Version skew check. The schema check above catches a DB whose SHAPE is
+	// stale; this catches one whose CONTENTS were produced by a different
+	// engine version - the case that is otherwise invisible, because the
+	// queries all succeed and the results merely reflect older behaviour.
+	// Refuse rather than warn: a caller that got this far will use whatever
+	// it is handed, and a wrong citation is worse than no citation.
+	bi, err := store.ReadBuildInfo(db)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("%s: %w - rebuild it via cmd/build (see README.md)", dbPath, err)
+	}
+	if bi.EngineVersion != version.Version {
+		db.Close()
+		return nil, fmt.Errorf(
+			"%s was built by orthotomeo %s but this binary is %s - "+
+				"rebuild the DB via cmd/build, or run the matching binary "+
+				"(a mismatch means the data and the code disagree about what "+
+				"the engine returns)",
+			dbPath, bi.EngineVersion, version.Version)
+	}
+
+	e := &Engine{db: db, buildInfo: bi}
 	for _, opt := range opts {
 		opt(e)
 	}
 	return e, nil
 }
+
+// BuildInfo reports the provenance of the DB this Engine is reading: which
+// engine version and commit produced it, and when. Every transport surfaces
+// it, so a result can always be traced to the build that computed it.
+func (e *Engine) BuildInfo() store.BuildInfo { return e.buildInfo }
+
+// Version reports this binary's engine version. It always equals
+// BuildInfo().EngineVersion - Open refuses to return an Engine otherwise -
+// and exists so callers need not reach into the version package.
+func (e *Engine) Version() string { return version.Version }
 
 // Close releases the underlying connection.
 func (e *Engine) Close() error { return e.db.Close() }

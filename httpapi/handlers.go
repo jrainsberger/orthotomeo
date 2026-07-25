@@ -8,6 +8,7 @@ import (
 
 	"github.com/jrainsberger/orthotomeo/books"
 	"github.com/jrainsberger/orthotomeo/retriever"
+	"github.com/jrainsberger/orthotomeo/version"
 )
 
 // queryInt parses a required integer query param, or returns an error
@@ -275,7 +276,7 @@ func (s *Server) handleInterlinear(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, interlinearResponse{Words: words, Sources: srcs})
+	writeJSON(w, http.StatusOK, interlinearResponse{Words: words, Sources: srcs, Engine: version.String()})
 }
 
 func (s *Server) handleDefine(w http.ResponseWriter, r *http.Request) {

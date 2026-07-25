@@ -44,6 +44,7 @@ import (
 	"github.com/jrainsberger/orthotomeo/interlinear"
 	"github.com/jrainsberger/orthotomeo/lexicon"
 	"github.com/jrainsberger/orthotomeo/retriever"
+	"github.com/jrainsberger/orthotomeo/version"
 )
 
 // schemaFor computes T's JSON schema via reflection, then simplifies any
@@ -161,7 +162,8 @@ type citeArgs struct {
 }
 
 type citeResult struct {
-	Text string `json:"text"`
+	Text   string `json:"text"`
+	Engine string `json:"engine"`
 }
 
 // interlinearResult wraps interlinear.Build's output (T35) - same shape
@@ -171,6 +173,7 @@ type citeResult struct {
 type interlinearResult struct {
 	Words   []interlinear.Word              `json:"words"`
 	Sources map[string]retriever.SourceInfo `json:"sources,omitempty"`
+	Engine  string                          `json:"engine"`
 }
 
 // citationsResult wraps []retriever.Citation for tools that return it: the
@@ -183,6 +186,16 @@ type interlinearResult struct {
 type citationsResult struct {
 	Citations []retriever.Citation            `json:"citations"`
 	Sources   map[string]retriever.SourceInfo `json:"sources,omitempty"`
+	// Engine is which build produced this result. Provenance is the whole
+	// point of every field above it, and "which code computed this" is part
+	// of that: a citation is only re-derivable if you know the version that
+	// derived it. Carried once per result rather than per Citation, the same
+	// reason Sources is (T31).
+	//
+	// It is a package constant rather than plumbed from the Engine because
+	// engine.Open refuses to open a DB stamped with a different version, so
+	// the binary's version is necessarily also the data's.
+	Engine string `json:"engine"`
 }
 
 // toCitationsResult is the one shared construction point for every tool
@@ -196,7 +209,7 @@ func toCitationsResult(cs []retriever.Citation, err error) (citationsResult, err
 	if err != nil {
 		return citationsResult{}, err
 	}
-	return citationsResult{Citations: cs, Sources: srcs}, nil
+	return citationsResult{Citations: cs, Sources: srcs, Engine: version.String()}, nil
 }
 
 // closedWorld is shared by every tool's ToolAnnotations below - none of
@@ -361,7 +374,7 @@ func RegisterTools(s *mcp.Server, e *engine.Engine) {
 		if err != nil {
 			return nil, interlinearResult{}, err
 		}
-		return nil, interlinearResult{Words: words, Sources: srcs}, nil
+		return nil, interlinearResult{Words: words, Sources: srcs, Engine: version.String()}, nil
 	})
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -410,7 +423,7 @@ func RegisterTools(s *mcp.Server, e *engine.Engine) {
 		Description: "Renders Citations (from any of the above tools) as quoted, fully-attributed Markdown bullets - the only sanctioned bridge from a query result to pastable study-document text.",
 		InputSchema: schemaFor[citeArgs](),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in citeArgs) (*mcp.CallToolResult, citeResult, error) {
-		return nil, citeResult{Text: cite.Cite(in.Citations)}, nil
+		return nil, citeResult{Text: cite.Cite(in.Citations), Engine: version.String()}, nil
 	})
 }
 

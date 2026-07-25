@@ -27,6 +27,7 @@ import (
 	"github.com/jrainsberger/orthotomeo/versealign"
 	"github.com/jrainsberger/orthotomeo/verses"
 	"github.com/jrainsberger/orthotomeo/versetext"
+	"github.com/jrainsberger/orthotomeo/version"
 	"github.com/jrainsberger/orthotomeo/webtext"
 )
 
@@ -65,6 +66,14 @@ func run(out, root, reference string, doVerify bool) error {
 	defer db.Close()
 
 	if err := store.ApplySchema(db); err != nil {
+		return err
+	}
+
+	// Stamp which engine version produced this DB. engine.Open refuses to
+	// open a DB stamped with a different version than the binary reading it,
+	// so this one write is what turns binary/DB skew from an invisible source
+	// of subtly wrong results into a startup error.
+	if err := store.StampBuildInfo(db, version.Version, version.Revision()); err != nil {
 		return err
 	}
 

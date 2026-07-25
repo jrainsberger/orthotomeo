@@ -90,7 +90,20 @@ section, .hero, .masthead{padding:72px 80px;border-bottom:1px solid var(--rule)}
 .hero .glow{position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(ellipse 620px 340px at 50% 38%,rgba(154,115,46,.09),transparent 70%)}
 .hero-inner{position:relative}
-.hero h1{font:400 clamp(34px,5vw,56px)/1.32 var(--serif);max-width:720px;margin:0 auto 22px}
+/* The title is cut into the sheet and lifted off it at the same time: the two
+   crisp 1px shadows describe the edge (dark up-left, lit down-right, no blur,
+   so it reads as a cut rather than a smudge), and the wide low-alpha one puts
+   the whole line above the paper - the same relationship the sheet has to the
+   desk, expressed in text-shadow rather than a filter.
+   text-shadow rather than a second copy of the string: no duplicated text in
+   the DOM, nothing to hide from a screen reader, and nothing to fall back
+   from. The face lifts to #3d362e so the relief has something to read
+   against; that is still 10.3:1 on paper, above AAA. */
+.hero h1{font:400 clamp(34px,5vw,56px)/1.32 var(--serif);max-width:720px;margin:0 auto 22px;
+  color:#3d362e;
+  text-shadow:-1px -1px 0 rgba(42,36,32,.40),
+               1px  1px 0 rgba(255,255,255,.95),
+               0    6px 10px rgba(42,36,32,.16)}
 .hero .attrib{font:italic 400 17px var(--serif);color:var(--rust);margin-bottom:44px}
 .hero .lede-strong{font:500 clamp(20px,2.6vw,24px)/1.4 var(--serif);margin-bottom:24px}
 .hero .lede{font:400 18px/1.65 var(--serif);max-width:640px;margin:0 auto 40px;color:var(--body)}
@@ -242,6 +255,11 @@ section, .hero, .masthead{padding:72px 80px;border-bottom:1px solid var(--rule)}
   /* 72px of air above the quote is right when it opens a full page; on a phone
      it is most of the first screen spent on nothing. */
   .hero{padding-top:24px}
+  /* The relief is specified in pixels but the type is not: clamp() bottoms out
+     at 34px around here, so the same 1px edge is proportionally more than
+     twice as strong as it is at 56px, and the 6px cast turns from a lift into
+     a blur. Keep the cut, drop the float, and ease the dark. */
+  .hero h1{text-shadow:-1px -1px 0 rgba(42,36,32,.30), 1px 1px 0 rgba(255,255,255,.9)}
   .nav{display:none}
   .mnav{display:block}
   /* .we-row is the grid here - .we-turn is its non-grid wrapper, so listing
@@ -268,6 +286,11 @@ section, .hero, .masthead{padding:72px 80px;border-bottom:1px solid var(--rule)}
      page. Stack them and let the licence break normally. */
   .corpus-row{flex-direction:column;gap:2px}
   .corpus-row .lic{white-space:normal;font-size:13.5px}
+}
+/* Someone who has asked the OS for more contrast wants the ink, not the
+   relief - so give them the full-strength colour and no shadow at all. */
+@media (prefers-contrast:more){
+  .hero h1{color:var(--ink);text-shadow:none}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 

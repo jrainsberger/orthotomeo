@@ -114,7 +114,7 @@
         <tr>
           <td data-label="Endpoint"><code>/verse</code></td>
           <td data-label="Parameters"><code>book</code> <code>chapter</code> <code>verse</code> <code>editions</code></td>
-          <td data-label="Returns">Verbatim text for one reference, one citation per requested edition.</td>
+          <td data-label="Returns">Verbatim text for one reference, one citation per requested edition. Also reports <code>prev_ref</code> and <code>next_ref</code> for verse-by-verse reading; either is omitted when there is no neighbour.</td>
         </tr>
         <tr>
           <td data-label="Endpoint"><code>/passage</code></td>
@@ -139,7 +139,7 @@
         <tr>
           <td data-label="Endpoint"><code>/interlinear</code></td>
           <td data-label="Parameters"><code>book</code> <code>chapter</code> <code>verse</code> <code>word</code> <code>corpus</code></td>
-          <td data-label="Returns">Row-aligned original text, transliteration, lemma, gloss, grammar, and manuscript attestation - the complete word row. Returns <code>words</code> rather than <code>citations</code>.</td>
+          <td data-label="Returns">Row-aligned original text, transliteration, lemma, gloss, grammar, and manuscript attestation - the complete word row. Also reports <code>prev_ref</code> and <code>next_ref</code>, scoped to the requested corpus, so stepping never lands on a verse the corpus carries no words for. Returns <code>words</code> rather than <code>citations</code>.</td>
         </tr>
         <tr>
           <td data-label="Endpoint"><code>/define</code></td>

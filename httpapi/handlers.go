@@ -98,6 +98,13 @@ func (s *Server) handleVerse(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	// Verse-text editions are addressed canonically, so navigation walks the
+	// canonical spine (T50). A failure here is not worth failing the whole
+	// request over - the verse was retrieved, and navigation is an aid on top
+	// of it, so the buttons are simply absent.
+	if prev, next, nerr := s.e.Neighbours(ref, ""); nerr == nil {
+		res.Prev, res.Next = prev, next
+	}
 	writeJSON(w, http.StatusOK, res)
 }
 
@@ -313,7 +320,14 @@ func (s *Server) handleInterlinear(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, interlinearResponse{Words: words, Sources: srcs, Engine: version.Version})
+	res := interlinearResponse{Words: words, Sources: srcs, Engine: version.Version}
+	// Scoped to the requested corpus, so Next skips any canonical verse this
+	// corpus carries no words for and stops at its coverage edge rather than
+	// stepping into an empty result (T50).
+	if prev, next, nerr := s.e.Neighbours(ref, corpus); nerr == nil {
+		res.Prev, res.Next = prev, next
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) handleDefine(w http.ResponseWriter, r *http.Request) {

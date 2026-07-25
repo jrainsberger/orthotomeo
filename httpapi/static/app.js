@@ -247,6 +247,56 @@ document.getElementById("search").addEventListener("submit", (ev) => {
   runSearch(modeSelect.value);
 });
 
+// --- verse-by-verse navigation (T50) -------------------------------------
+//
+// The engine reports the neighbouring references on the response, so this
+// does no arithmetic: it renders whatever came back. An absent prev_ref or
+// next_ref means there is genuinely nothing there - the end of the spine,
+// or the edge of what this corpus carries - and the button says so rather
+// than disappearing, because a control that vanishes leaves a reader
+// wondering whether it failed.
+function renderNav(mode, body) {
+  // No early return when both neighbours are absent. That case is real -
+  // a corpus with one word-bearing verse is genuinely both its own start
+  // and its own end - and hiding the bar there would be the one moment a
+  // reader most needs to be told why they cannot move.
+  //
+  // Read the corpus only in modes that actually use it: the <select> keeps
+  // a value while hidden, so asking unconditionally made Verse mode claim
+  // "start of the corpus in TAGNT" for a KJV lookup.
+  const corpus = MODES[mode].fields.includes("corpus") ? fieldValue(mode, "corpus") : "";
+  const label = (r) => `${r.book} ${r.chapter}:${r.verse}`;
+  const go = (r) => {
+    setFieldValue("book", r.book);
+    setFieldValue("chapter", String(r.chapter));
+    setFieldValue("verse", String(r.verse));
+    runSearch(mode);
+  };
+
+  const button = (r, back, atEndText) => {
+    if (!r) {
+      // Stated, not hidden. In Word mode the reason is the corpus, which
+      // is a fact worth naming - TAGNT ending at Revelation is not a bug.
+      const why = corpus ? `${atEndText} in ${corpus}` : atEndText;
+      return el("span", { class: "nav-end", text: why });
+    }
+    const b = el("button", {
+      type: "button",
+      class: "btn-secondary nav-btn",
+      text: back ? `‹ ${label(r)}` : `${label(r)} ›`,
+    });
+    b.addEventListener("click", () => go(r));
+    return b;
+  };
+
+  resultsEl.appendChild(
+    el("nav", { class: "vnav", "aria-label": "verse navigation" }, [
+      button(body.prev_ref, true, "start of the corpus"),
+      button(body.next_ref, false, "end of the corpus"),
+    ])
+  );
+}
+
 function render(mode, body) {
   if (mode === "define") {
     renderEntry(body);
@@ -255,11 +305,13 @@ function render(mode, body) {
   if (mode === "word") {
     renderSummary(mode, (body.words || []).length, body);
     renderWords(body.words || []);
+    renderNav(mode, body);
     renderSources(body.sources || {});
     return;
   }
   renderSummary(mode, (body.citations || []).length, body);
   renderCitations(body.citations || [], body.sources || {});
+  if (mode === "verse") renderNav(mode, body);
   renderSources(body.sources || {});
 }
 

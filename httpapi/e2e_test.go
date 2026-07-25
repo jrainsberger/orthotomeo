@@ -554,6 +554,78 @@ func TestE2EVerseWordHoverAndClickThrough(t *testing.T) {
 	}
 }
 
+// TestE2EVerseNavigationStepsAndStops is T50 through the real UI: the Next
+// button must actually move the reader to the next verse, and the corpus
+// edge must be stated rather than silently missing.
+//
+// The fixture holds MAT 26:28 and 26:29, with TAGNT words only on 26:28.
+// So Verse mode can step forward and Word mode cannot, from the same
+// reference - which is the scoping the engine exists to answer.
+func TestE2EVerseNavigationStepsAndStops(t *testing.T) {
+	e, err := engine.Open(buildFixture(t))
+	if err != nil {
+		t.Fatalf("engine.Open: %v", err)
+	}
+	defer e.Close()
+	ts := httptest.NewServer(httpapi.New(e).Handler())
+	defer ts.Close()
+
+	runCtx, cancel := context.WithTimeout(newE2EContext(t), 20*time.Second)
+	defer cancel()
+
+	var navText, resultsAfterNext, verseFieldAfterNext, wordModeEndText string
+	err = chromedp.Run(runCtx,
+		// --- Verse mode: a real step forward ---
+		chromedp.Navigate(ts.URL+"/app/"),
+		chromedp.WaitVisible(`#search`, chromedp.ByID),
+		chromedp.SetValue(`input[name="book"]`, "MAT", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="chapter"]`, "26", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="verse"]`, "28", chromedp.ByQuery),
+		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.vnav`, chromedp.ByQuery),
+		chromedp.Text(`.vnav`, &navText, chromedp.ByQuery),
+		// The Next button is the only one here: 26:28 is the first verse on
+		// this spine, so Prev is the stated-edge span.
+		chromedp.Click(`.vnav button.nav-btn`, chromedp.ByQuery),
+		chromedp.Sleep(300*time.Millisecond),
+		chromedp.Text(`#results`, &resultsAfterNext, chromedp.ByQuery),
+		chromedp.Value(`input[name="verse"]`, &verseFieldAfterNext, chromedp.ByQuery),
+
+		// --- Word mode: same reference, no next, and it says why ---
+		chromedp.Navigate(ts.URL+"/app/"),
+		chromedp.WaitVisible(`#search`, chromedp.ByID),
+		chromedp.Evaluate(`(() => {
+			const sel = document.querySelector('#mode');
+			sel.value = 'word';
+			sel.dispatchEvent(new Event('change'));
+		})()`, nil),
+		chromedp.WaitVisible(`[data-field="corpus"].active`),
+		chromedp.SetValue(`input[name="book"]`, "MAT", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="chapter"]`, "26", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="verse"]`, "28", chromedp.ByQuery),
+		chromedp.SetValue(`select[name="corpus"]`, "TAGNT", chromedp.ByQuery),
+		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.vnav`, chromedp.ByQuery),
+		chromedp.Text(`.vnav`, &wordModeEndText, chromedp.ByQuery),
+	)
+	skipIfNoBrowser(t, err)
+
+	if !strings.Contains(navText, "MAT 26:29") {
+		t.Errorf("nav = %q, want a Next button labelled with the real neighbour", navText)
+	}
+	if verseFieldAfterNext != "29" {
+		t.Errorf("verse field after Next = %q, want 29 - the button must actually move the reader", verseFieldAfterNext)
+	}
+	if !strings.Contains(resultsAfterNext, "fruit of the vine") {
+		t.Errorf("results after Next = %q, want the next verse's text", resultsAfterNext)
+	}
+	// The corpus edge is stated, and names the corpus rather than leaving a
+	// reader to guess why the button is gone.
+	if !strings.Contains(wordModeEndText, "TAGNT") {
+		t.Errorf("word-mode nav = %q, want the edge stated with the corpus named", wordModeEndText)
+	}
+}
+
 // TestE2EBookDatalistPopulatesFromRealRegistry is the direct test for the
 // book-field autocomplete: confirms the <datalist> is actually populated by
 // the real GET /books fetch on page load (not just that the endpoint

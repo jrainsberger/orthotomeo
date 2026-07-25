@@ -17,6 +17,7 @@ import (
 	"github.com/jrainsberger/orthotomeo/concord"
 	"github.com/jrainsberger/orthotomeo/interlinear"
 	"github.com/jrainsberger/orthotomeo/lexicon"
+	"github.com/jrainsberger/orthotomeo/neighbour"
 	"github.com/jrainsberger/orthotomeo/parse"
 	"github.com/jrainsberger/orthotomeo/retriever"
 	"github.com/jrainsberger/orthotomeo/store"
@@ -193,6 +194,36 @@ func (e *Engine) ResolveRef(ref retriever.Ref) (retriever.Resolution, error) {
 // requested edition.
 func (e *Engine) GetVerse(ref retriever.Ref, editions []string) ([]retriever.Citation, error) {
 	return retriever.GetVerse(e.db, ref, editions)
+}
+
+// Neighbours reports the references immediately before and after ref, for
+// callers offering verse-by-verse navigation (T50). Adjacency is a fact
+// about the corpus - chapter lengths vary and books end - so it is answered
+// here once rather than recomputed by every transport.
+//
+// corpus scopes the walk. Empty means the canonical spine, which is what a
+// verse-text reader wants. A word corpus means "the next reference this
+// corpus actually carries words for", so a caller stepping through TAGNT is
+// never handed a reference that would render empty.
+//
+// A nil Ref means there is no neighbour in that direction - the end of the
+// spine, or the edge of the corpus's coverage. That is an answer, not a
+// failure. An address not on the spine at all is an error, because reporting
+// nil both ways would describe it as a one-verse corpus.
+func (e *Engine) Neighbours(ref retriever.Ref, corpus string) (prev, next *retriever.Ref, err error) {
+	walk := func(dir neighbour.Direction) (*retriever.Ref, error) {
+		if corpus == "" {
+			return neighbour.Canonical(e.db, ref, dir)
+		}
+		return neighbour.InCorpus(e.db, ref, dir, corpus)
+	}
+	if prev, err = walk(neighbour.Prev); err != nil {
+		return nil, nil, err
+	}
+	if next, err = walk(neighbour.Next); err != nil {
+		return nil, nil, err
+	}
+	return prev, next, nil
 }
 
 // GetPassage returns GetVerse's result for every canonical verse in rr, in

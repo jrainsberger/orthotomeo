@@ -502,6 +502,19 @@ a.btn-concord:hover { color: var(--paper); text-decoration: none; opacity: 0.92;
 
 .cof-refused { color: var(--rust); background: #f6e4dd; border: 1px solid #e2b7a8; }
 
+/* ---- verse navigation (T50) ----
+   Reading controls, so they sit under the result and stay quiet. The
+   at-the-edge state is text rather than a disabled button: a greyed button
+   invites a click that does nothing, while a sentence says why there is
+   nothing there. */
+.vnav {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; flex-wrap: wrap; margin: 18px 0 4px;
+}
+.nav-btn { font-variant-numeric: tabular-nums; }
+.nav-end { font-size: 0.78rem; color: var(--faint); font-style: italic; }
+@media print { .vnav { display: none; } }
+
 /* ---- confidence legend ---- */
 .legend {
   display: flex; gap: 10px; align-items: center; flex-wrap: wrap;

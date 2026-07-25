@@ -2880,39 +2880,70 @@ retyping the reference.
 **The blocker is that the client cannot compute "next".** It has no chapter
 lengths, so it cannot tell that Matthew 1 ends at verse 25.
 
-**Recommended approach - SUPERSEDED, see the finding below.** The original
-plan was to extend `/books` with per-chapter verse counts.
+**DECIDED 2026-07-25 (Justin): the engine returns the neighbours.** Two
+earlier approaches were considered and rejected; both rejections are the
+reasoning, so they are kept.
 
-**Finding (2026-07-25, while implementing): `/books` must not grow this.**
-`/books` is deliberately *not* a database read. `handleBooks` serves
-`books.Registry()`, which decodes the same checked-in `books.json` every
-loader treats as ground truth, marshalled once via `sync.OnceValues` and
-compiled into the binary. That is what makes the autocomplete incapable of
-drifting from the canonical list. Per-chapter verse counts come from the
-`verses` spine in the DB, so folding them in would convert `/books` from a
-compiled-in constant into a corpus query and give up the property on
-purpose.
+**Rejected 1 - extend `/books` with per-chapter verse counts** (the
+original spec). `/books` is deliberately *not* a database read.
+`handleBooks` serves `books.Registry()`, decoding the same checked-in
+`books.json` every loader treats as ground truth, marshalled once via
+`sync.OnceValues` and compiled into the binary. That is exactly what makes
+the autocomplete incapable of drifting from the canonical list. Verse
+counts live in the `verses` spine in the DB, so folding them in would turn
+a compiled-in constant into a corpus query and give the guarantee away.
 
-**Revised recommendation: a separate derived endpoint** (`/chapters` or
-`/spine`) returning book code -> per-chapter verse counts, e.g.
-`{"MAT": [25, 23, 17, ...], ...}`. Roughly 1,189 numbers, a few KB. Built
-once from the spine and cached like `booksBody`, immutable for a given
-build, mechanically derived so invariant #9 holds. `/books` stays exactly
-what it is. Both must remain `classFree` in the rate limiter - they do no
-engine work per request.
+**Rejected 2 - a separate `/chapters` counts endpoint.** Keeps `/books`
+intact, but makes the browser reimplement canonical adjacency from raw
+numbers, and every other consumer (CLI, MCP client) would have to
+reimplement it too - each getting the book-boundary case slightly
+differently. It also cannot answer the corpus-coverage question at all:
+counts describe the canonical spine, not whether TAGNT has anything at a
+given address, so the clamp would still need a hardcoded corpus->section
+map in JS. That is inference of the kind this codebase avoids everywhere
+else.
 
-**Not started.** The rest of Phase 8 (T47, T48, T49, T51, T52) is landed;
-this ticket stopped at the design fork rather than picking unilaterally,
-because the choice changes the API surface and `/books`'s stated
-guarantee.
+**The approach: `prev_ref` and `next_ref` on the response.** `/verse` and
+`/interlinear` report the neighbouring references alongside the result.
+The client renders buttons from what came back and performs no arithmetic.
 
-**Still open from the original spec:** the corpus-coverage clamp below.
-Note the honest-source problem there too - the client cannot know TAGNT
-stops at Rev 22:21 without either a corpus->section map hardcoded in JS
-(inference, and the kind this codebase avoids) or coverage reported by the
-engine. Prefer the latter, or clamp only at the canonical spine boundaries
-and let an out-of-corpus step surface the engine's own empty result with
-the corpus named.
+Why this is the right shape:
+
+- **Adjacency is a fact about the corpus, not client arithmetic.** "What
+  follows Matthew 1:25" is the engine's question to answer, and answering
+  it once server-side means every transport gets it right.
+- **It solves the coverage clamp instead of deferring it.** The engine
+  knows the spine *and* which corpus carries words where. Absent
+  `next_ref` means there is no next, and the response can name the reason
+  ("TAGNT ends at Revelation 22:21"). No corpus->section map anywhere.
+- **It costs nothing per request** - the neighbour is derivable from data
+  the handler already holds.
+- **MCP clients gain verse navigation for free**, which they currently have
+  no way to do.
+
+Accepted trade-off: unlike a counts blob this cannot be cached once, and
+prev/next can only appear *after* a result rather than being computable up
+front. Neither matters here - you navigate from a result you are already
+looking at.
+
+**Scope notes.**
+
+- Neighbour lookup is scoped by what the request was for: `/verse` walks
+  the canonical spine; `/interlinear` walks the spine but skips to the
+  next reference the requested corpus actually carries words for, so Next
+  never lands on an empty result.
+- Absent neighbour must be *absent*, not a null-ish sentinel that the
+  client has to distinguish from "not computed". Same discipline as an
+  absent alignment row meaning something.
+- `/passage` is out of scope for now: the natural step is "the next range
+  of the same length", which is a different question and worth its own
+  decision.
+
+**Acceptance:** prev/next on Verse and Word modes; correct roll across
+chapter and book boundaries in canonical order; no next at Revelation
+22:21 canonically and at the corpus's own last verse in Word mode, with a
+stated reason; keyboard accessible; tests covering both boundary cases and
+a book-boundary roll.
 
 **DESIGN - the corpus-coverage question.** Verse and Passage run over the
 canonical spine and can roll across chapter and book boundaries freely. **Word

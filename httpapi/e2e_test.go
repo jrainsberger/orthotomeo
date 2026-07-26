@@ -703,6 +703,111 @@ func TestE2EReadModeHandlesBothSingleVerseAndRange(t *testing.T) {
 	}
 }
 
+// TestE2EBrowserBackRestoresPriorResults is T54's core case: the BROWSER's
+// Back button, not the in-app link.
+//
+// Before T54 the app never touched location, so this button left the app
+// entirely and discarded the query. The in-app "‹ back" link worked, which
+// is precisely what made the gap easy to miss - the affordance a developer
+// clicks while testing was the one that worked, and the button every reader
+// reaches for first was the one that did not.
+func TestE2EBrowserBackRestoresPriorResults(t *testing.T) {
+	e, err := engine.Open(buildFixture(t))
+	if err != nil {
+		t.Fatalf("engine.Open: %v", err)
+	}
+	defer e.Close()
+	ts := httptest.NewServer(httpapi.New(e).Handler())
+	defer ts.Close()
+
+	runCtx, cancel := context.WithTimeout(newE2EContext(t), 20*time.Second)
+	defer cancel()
+
+	var urlAfterSearch, modeAfterBack, resultsAfterBack, urlAfterBack string
+	err = chromedp.Run(runCtx,
+		chromedp.Navigate(ts.URL+"/app/"),
+		chromedp.WaitVisible(`#search`, chromedp.ByID),
+		chromedp.Evaluate(`(() => {
+			const sel = document.querySelector('#mode');
+			sel.value = 'interlinear';
+			sel.dispatchEvent(new Event('change'));
+		})()`, nil),
+		chromedp.WaitVisible(`[data-field="corpus"].active`),
+		chromedp.SetValue(`input[name="book"]`, "MAT", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="chapter"]`, "26", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="verse"]`, "28", chromedp.ByQuery),
+		chromedp.SetValue(`select[name="corpus"]`, "TAGNT", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="word"]`, "2", chromedp.ByQuery),
+		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
+		chromedp.Location(&urlAfterSearch),
+
+		// Cross-link into define, then use the real browser Back.
+		chromedp.Click(`#results tbody tr td:nth-child(4) a.xlink`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.entry-card`, chromedp.ByQuery),
+		chromedp.NavigateBack(),
+		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
+		chromedp.Value(`#mode`, &modeAfterBack, chromedp.ByID),
+		chromedp.Text(`#results`, &resultsAfterBack, chromedp.ByQuery),
+		chromedp.Location(&urlAfterBack),
+	)
+	skipIfNoBrowser(t, err)
+
+	// The search put its state in the address bar, which is what makes it
+	// shareable and what Back has to return to.
+	if !strings.Contains(urlAfterSearch, "mode=interlinear") || !strings.Contains(urlAfterSearch, "book=MAT") {
+		t.Errorf("URL after search = %q, want the query encoded in it", urlAfterSearch)
+	}
+	if modeAfterBack != "interlinear" {
+		t.Errorf("mode after browser Back = %q, want interlinear", modeAfterBack)
+	}
+	if !strings.Contains(resultsAfterBack, "G0859") {
+		t.Errorf("results after browser Back = %q, want the original results restored", resultsAfterBack)
+	}
+	if urlAfterBack != urlAfterSearch {
+		t.Errorf("URL after Back = %q, want it back at %q", urlAfterBack, urlAfterSearch)
+	}
+}
+
+// TestE2EDeepLinkLoadsStateOnColdPage is the other half of T54: once a URL
+// carries the query, someone will paste it. A cold page must run it rather
+// than showing the default form, or the shared link is a lie.
+func TestE2EDeepLinkLoadsStateOnColdPage(t *testing.T) {
+	e, err := engine.Open(buildFixture(t))
+	if err != nil {
+		t.Fatalf("engine.Open: %v", err)
+	}
+	defer e.Close()
+	ts := httptest.NewServer(httpapi.New(e).Handler())
+	defer ts.Close()
+
+	runCtx, cancel := context.WithTimeout(newE2EContext(t), 20*time.Second)
+	defer cancel()
+
+	var resultsText, bookField string
+	var backHidden bool
+	err = chromedp.Run(runCtx,
+		chromedp.Navigate(ts.URL+"/app/?mode=interlinear&book=MAT&chapter=26&verse=28&corpus=TAGNT"),
+		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
+		chromedp.Text(`#results`, &resultsText, chromedp.ByQuery),
+		chromedp.Value(`input[name="book"]`, &bookField, chromedp.ByQuery),
+		chromedp.Evaluate(`document.getElementById('backLink').hidden`, &backHidden),
+	)
+	skipIfNoBrowser(t, err)
+
+	if !strings.Contains(resultsText, "G0859") {
+		t.Errorf("deep link results = %q, want the linked query to have run", resultsText)
+	}
+	if bookField != "MAT" {
+		t.Errorf("book field = %q, want the URL's value populated into the form", bookField)
+	}
+	// Arriving by URL means nothing of ours is behind the reader, so the
+	// in-app back affordance must not claim otherwise.
+	if !backHidden {
+		t.Error("back link is visible on a cold deep link; there is no in-app history to go back to")
+	}
+}
+
 // TestE2EBookDatalistPopulatesFromRealRegistry is the direct test for the
 // book-field autocomplete: confirms the <datalist> is actually populated by
 // the real GET /books fetch on page load (not just that the endpoint

@@ -155,18 +155,106 @@ function applyParams(mode, params) {
 }
 
 // --- search + history --------------------------------------------------
+//
+// The URL is the state (T54). Before this the app never touched location,
+// so the browser had no record that anything had happened: Back left the
+// app entirely, refresh reset to defaults, and no result could be shared.
+//
+// There was also a private historyStack driving a "‹ back" link, which
+// tracked only cross-link jumps. That was the real defect - two history
+// models that disagreed about what "back" meant, one of them invisible to
+// the button every reader reaches for first. It is gone; the affordance
+// remains and delegates to the browser.
+//
+// State lives in the query string rather than a hash: /app/ is served
+// regardless of query, so nothing on the server changes, and the URL is
+// shareable. Every search pushes an entry, including a prev/next step -
+// Back undoing a Next is what a reader expects, and the cost (reading
+// twenty verses means twenty entries) is the honest trade.
 
-// historyStack holds one entry per cross-link navigation (not every
-// search - only pushed when a cross-link jumps you to a different mode),
-// so "back" undoes "I clicked into a definition/concordance/interlinear
-// view from a result row," not a full undo-every-search log.
-const historyStack = [];
+// urlFor renders a mode plus its form state as the address that would
+// reproduce it.
+function urlFor(mode) {
+  const params = gatherParams(mode);
+  params.set("mode", mode);
+  return `${window.location.pathname}?${params.toString()}`;
+}
 
+// depth is how many entries deep into THIS app the reader is. Every state
+// carries its own, because window.history.length counts the whole browsing
+// session - it is already 2 on arrival from the landing page, so it cannot
+// answer "is there an in-app result behind me".
+//
+// depth 0 is the unsubmitted form. It is a real state worth recording: Back
+// from a first search should land on the empty form, not on a stateless
+// entry that leaves stale results on screen while the URL says otherwise.
+let depth = 0;
+
+// recordState puts the current mode and form state in the address bar.
+function recordState(mode, replace, ran) {
+  if (!replace) depth += 1;
+  const state = { mode, params: gatherParams(mode).toString(), depth, ran };
+  const url = ran ? urlFor(mode) : window.location.pathname;
+  if (replace) window.history.replaceState(state, "", url);
+  else window.history.pushState(state, "", url);
+  updateBackLink();
+}
+
+// updateBackLink shows the affordance only when there is an in-app entry
+// behind the reader. At depth 0 the previous entry belongs to whatever site
+// they came from, and offering "back" for that would be a lie about what
+// the link does.
 function updateBackLink() {
   // The `hidden` attribute rather than an inline display style: the markup
   // starts hidden without a style="" attribute, which keeps the page clean
   // under a CSP with no 'unsafe-inline' for styles.
-  backLinkEl.hidden = historyStack.length === 0;
+  backLinkEl.hidden = depth === 0;
+}
+
+// restore applies a recorded state to the form and re-runs it. Re-fetching
+// rather than caching rendered markup keeps one source of truth for what a
+// result looks like; results are small and Back is infrequent.
+//
+// A state with ran=false is the pristine form: restore the fields and clear
+// the results rather than firing a search nobody asked for.
+function restore(state) {
+  if (!state || !MODES[state.mode]) return false;
+  depth = state.depth || 0;
+  modeSelect.value = state.mode;
+  showFieldsFor(state.mode);
+  syncPills(state.mode);
+  applyParams(state.mode, new URLSearchParams(state.params || ""));
+  if (state.ran === false) {
+    statusEl.textContent = "";
+    statusEl.classList.remove("error");
+    resultsEl.innerHTML = "";
+    sourcesEl.innerHTML = "";
+    hideTooltip();
+    updateBackLink();
+    return true;
+  }
+  runSearch(state.mode, { record: false });
+  return true;
+}
+
+window.addEventListener("popstate", (ev) => {
+  if (ev.state && restore(ev.state)) return;
+  // No usable state on the entry (an old one, or one this app did not
+  // create): fall back to the address bar, which holds the same information
+  // in its shareable form.
+  if (!restore(stateFromLocation())) depth = 0;
+  updateBackLink();
+});
+
+// stateFromLocation reads the address bar, which is how a deep link, a
+// refresh, and a pasted URL all enter the app. Depth 0 because arriving by
+// URL means there is nothing of ours behind you, however you got here.
+function stateFromLocation() {
+  const params = new URLSearchParams(window.location.search);
+  const mode = params.get("mode");
+  if (!mode || !MODES[mode]) return null;
+  params.delete("mode");
+  return { mode, params: params.toString(), depth: 0, ran: true };
 }
 
 // buildRequest resolves a mode to the URL and params it should actually
@@ -181,8 +269,13 @@ function buildRequest(mode) {
   return { url: spec.endpoint, params, navigable: mode === "interlinear" };
 }
 
-async function runSearch(mode) {
+// runSearch fetches and renders. opts.record=false is used when the search
+// is itself the result of a history navigation - recording then would push
+// the entry the reader just moved off, and Back would never escape.
+async function runSearch(mode, opts) {
+  const record = !opts || opts.record !== false;
   const req = buildRequest(mode);
+  if (record) recordState(mode, false, true);
   statusEl.textContent = "loading...";
   statusEl.classList.remove("error");
   resultsEl.innerHTML = "";
@@ -217,12 +310,10 @@ async function runSearch(mode) {
 // crossLinkTo jumps to another mode with specific field values pre-filled
 // (e.g. a lemma cell -> concord mode, query=that lemma) and runs the
 // search immediately - the whole point is landing on the answer, not a
-// pre-filled form waiting for another click. Pushes the CURRENT mode/params
-// onto historyStack first, so "back" can undo the jump.
+// pre-filled form waiting for another click. runSearch records the new
+// state, so the browser's Back undoes the jump - there is no separate
+// stack to keep in step.
 function crossLinkTo(mode, fieldValues) {
-  historyStack.push({ mode: modeSelect.value, params: gatherParams(modeSelect.value) });
-  updateBackLink();
-
   modeSelect.value = mode;
   showFieldsFor(mode);
   syncPills(mode);
@@ -232,16 +323,12 @@ function crossLinkTo(mode, fieldValues) {
   runSearch(mode);
 }
 
+// The visible affordance and the browser button are now the same action,
+// so a reader cannot get two different results depending on which they
+// reach for.
 backLinkEl.addEventListener("click", (ev) => {
   ev.preventDefault();
-  const prev = historyStack.pop();
-  if (!prev) return;
-  updateBackLink();
-  modeSelect.value = prev.mode;
-  showFieldsFor(prev.mode);
-  syncPills(prev.mode);
-  applyParams(prev.mode, prev.params);
-  runSearch(prev.mode);
+  window.history.back();
 });
 
 function showFieldsFor(mode) {
@@ -281,8 +368,34 @@ modeSelect.addEventListener("change", () => {
   showFieldsFor(modeSelect.value);
   syncPills(modeSelect.value);
 });
-showFieldsFor(modeSelect.value);
-syncPills(modeSelect.value);
+
+// --- first paint ---------------------------------------------------------
+//
+// A deep link, a refresh and a pasted URL all arrive the same way: as query
+// params. If they name a mode, adopt them and run; otherwise leave the T49
+// defaults sitting in an unsubmitted form.
+//
+// Either way the entry is REPLACED rather than pushed, so the reader's
+// first Back leaves the app (to the landing page they came from) instead
+// of stepping onto a duplicate of where they already are.
+const initial = stateFromLocation();
+if (initial) {
+  // A deep link, a refresh, or a pasted URL: adopt it and run it.
+  //
+  // Deferred to after the document finishes parsing rather than fired
+  // inline. A fetch issued mid-parse is fragile - observed hanging in a
+  // real browser while the identical request one tick later returned
+  // immediately - and there is nothing to gain from racing the parser for
+  // a request whose result renders into elements further down the page.
+  window.history.replaceState(initial, "", window.location.href);
+  window.addEventListener("DOMContentLoaded", () => restore(initial));
+} else {
+  // A cold arrival. Record the pristine form so Back from the first search
+  // returns here rather than to a stateless entry.
+  showFieldsFor(modeSelect.value);
+  syncPills(modeSelect.value);
+  recordState(modeSelect.value, true, false);
+}
 
 document.getElementById("search").addEventListener("submit", (ev) => {
   ev.preventDefault();

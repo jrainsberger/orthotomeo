@@ -3009,6 +3009,66 @@ question would land.
 
 ---
 
+### T54 - browser history: the Back button, deep links, refresh  `NEXT`
+
+**Provenance: Justin, 2026-07-25.** "Back button - what do we need to do to
+make this work?"
+
+**Root cause: nothing in the web UI ever touches the URL.** `runSearch`
+fetches and renders without changing `location`, so the browser has no
+record that anything happened. Consequences, in order of how much they
+cost a reader:
+
+- Browser Back leaves the app entirely and lands on the landing page,
+  discarding the query.
+- Refresh resets to defaults.
+- A result cannot be bookmarked, shared or linked.
+- `historyStack` + the "‹ back" link is a **second history model competing
+  with the browser's** - it tracks only cross-link jumps, so the visible
+  affordance and the browser button disagree about what "back" means.
+
+The last one is the design problem; the rest follow from it.
+
+**Do:**
+
+1. Encode state in the query string - `/app/?mode=read&book=MAT&chapter=1
+   &verse=1&editions=KJV`. `gatherParams` already produces this; it just
+   goes nowhere.
+2. `pushState` per search; `replaceState` on the first render so the
+   initial load leaves no duplicate entry behind.
+3. `popstate` restores mode + fields and re-runs. Re-fetch rather than
+   caching rendered DOM: results are small, Back is infrequent, and
+   caching markup is a second source of truth.
+4. On load, apply URL params if present and run; otherwise keep the T49
+   defaults.
+5. **Retire `historyStack`.** Keep the "‹ back" affordance, but have it
+   call `history.back()`. One history model.
+
+**Decisions taken:**
+
+- **Query string, not hash.** `/app/` is served regardless of query, so no
+  server change, and the URLs are shareable. A hash would work and would
+  read as a workaround.
+- **Prev/next each push an entry** (Justin, 2026-07-25). Reading twenty
+  verses means twenty Back presses to leave, which is the trade for Back
+  undoing a Next - the behaviour a reader expects. `replaceState` for nav
+  steps was the alternative and was rejected.
+- **Back re-fetches**, so it draws rate-limit budget. Fine at 60/hr.
+
+**No SEO exposure:** `/app/` is already `Disallow`ed in robots.txt, so
+parameterized URLs create no crawlable space.
+
+**Watch:** deep links become a support surface. A shared URL with a bad
+reference currently surfaces only in the status line. A malformed deep
+link must land somewhere legible rather than looking broken.
+
+**Acceptance:** Back after a cross-link restores the prior results; a deep
+link loads its state on a cold page; refresh preserves the query; the
+visible back affordance and the browser button do the same thing; e2e
+coverage for the first two.
+
+---
+
 ### T53 - gloss search ("search by meaning")  `V2`
 
 **Sequenced last deliberately (Justin, 2026-07-25).** Filed now so the

@@ -29,7 +29,7 @@ import (
 // Version is the engine version, stamped into every DB cmd/build produces
 // and checked on every engine.Open. Bump it whenever a change would alter
 // what the engine returns for the same corpus.
-const Version = "0.2.0"
+const Version = "0.3.0"
 
 // Revision reports the VCS commit this binary was built from, or "" when
 // that is unavailable (a `go run` of an uncommitted tree, or a build from

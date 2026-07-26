@@ -3009,6 +3009,57 @@ question would land.
 
 ---
 
+### T55 - a failed build leaves the DB claiming a version it does not have  `NEXT`
+
+**Found 2026-07-25 while bumping to 0.3.0 for deploy. This defeats the
+version-skew guard, which is the mechanism added the same day to make
+build skew a startup error rather than a subtly wrong citation.**
+
+**Observed.** `cmd/build` was pointed at an existing `data/orthotomeo.db`
+with `version.Version` newly bumped to 0.3.0. It stamped `build_info`,
+then failed on the first source insert (`UNIQUE constraint failed:
+sources.code`) and exited non-zero. The DB was left holding **Jul 24's
+0.2.0 data under a 0.3.0 stamp**, and `engine.Open` accepted it happily -
+binary said 0.3.0, DB said 0.3.0, check passed.
+
+Confirmed directly: `SELECT engine_version, built_at FROM build_info`
+returned `('0.3.0', '2026-07-26T01:33:32Z')` on a DB whose contents were
+built the previous day, and a server started against it reported
+`"engine": "0.3.0"` on every citation.
+
+**Why it matters more than an inconvenience.** The stamp is the claim
+that a citation is re-derivable. A partial build makes that claim false
+while satisfying every check designed to detect exactly this. The
+failure mode is silent and survives a restart - the operator sees a
+failed build, fixes the input, reruns, and has no reason to suspect the
+artifact from the failed attempt is now mislabelled rather than merely
+incomplete.
+
+**Root cause:** build info is written *before* the data it describes, and
+nothing marks the artifact as in-progress.
+
+**Candidate fixes (pick one, do not do all three):**
+
+1. **Stamp last.** Write `build_info` as the final step of a successful
+   build. A failed build then leaves no stamp at all, and `engine.Open`'s
+   existing "cannot read build info" path already refuses that.
+2. **Build to a temp path and rename on success.** Makes a partial
+   artifact unreachable rather than merely unstamped, and matches
+   invariant #1 (the DB is a regenerable build artifact).
+3. **An explicit in-progress flag** cleared on success. Weakest - it adds
+   state rather than removing the window.
+
+Leaning 1 + 2 together is tempting but 2 alone subsumes 1's benefit; 1
+alone is the smaller change. **Also make `cmd/build` refuse a non-empty
+output DB outright** rather than appending into it, which is what
+produced the constraint error in the first place.
+
+**Acceptance:** a build that fails partway leaves no artifact that
+`engine.Open` will accept; a test that aborts a build mid-run and asserts
+the resulting file is rejected.
+
+---
+
 ### T54 - browser history: the Back button, deep links, refresh  `NEXT`
 
 **Provenance: Justin, 2026-07-25.** "Back button - what do we need to do to

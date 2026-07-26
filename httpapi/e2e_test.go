@@ -76,8 +76,8 @@ func TestE2EIndexPageLoadsSearchForm(t *testing.T) {
 	}
 }
 
-// TestE2EWordSearchRendersResultsTable drives the real UI end to end: pick
-// "word" mode (which shows/hides fields via app.js's real change listener,
+// TestE2EInterlinearSearchRendersResultsTable drives the real UI end to end:
+// pick "interlinear" mode (which shows/hides fields via app.js's real change listener,
 // not simulated), fill the ref + corpus fields, submit, and confirm the
 // results table that comes back from a real fetch() to /interlinear actually
 // renders the expected word. T48 collapsed the old parse/attest/interlinear
@@ -85,7 +85,7 @@ func TestE2EIndexPageLoadsSearchForm(t *testing.T) {
 // handler-level tests structurally cannot prove - that the DOM, the mode
 // switching, and the fetch/render JS in app.js actually work together in a
 // real browser.
-func TestE2EWordSearchRendersResultsTable(t *testing.T) {
+func TestE2EInterlinearSearchRendersResultsTable(t *testing.T) {
 	e, err := engine.Open(buildFixture(t))
 	if err != nil {
 		t.Fatalf("engine.Open: %v", err)
@@ -106,7 +106,7 @@ func TestE2EWordSearchRendersResultsTable(t *testing.T) {
 		// corpus/word fields, same as a real user picking the dropdown.
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
-			sel.value = 'word';
+			sel.value = 'interlinear';
 			sel.dispatchEvent(new Event('change'));
 		})()`, nil),
 		chromedp.WaitVisible(`[data-field="corpus"].active`),
@@ -153,7 +153,7 @@ func TestE2EVerseSearchReadsMultiSelectEditions(t *testing.T) {
 	err = chromedp.Run(runCtx,
 		chromedp.Navigate(ts.URL+"/app/"),
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
-		// mode defaults to "verse", so its fields are already active - just
+		// mode defaults to "read", so its fields are already active - just
 		// check a second edition (KJV is already checked by default).
 		chromedp.Click(`input[name="editions"][value="ASV"]`, chromedp.ByQuery),
 		chromedp.SetValue(`input[name="book"]`, "MAT", chromedp.ByQuery),
@@ -243,7 +243,7 @@ func TestE2EDStrongLinkNavigatesToDefine(t *testing.T) {
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
-			sel.value = 'word';
+			sel.value = 'interlinear';
 			sel.dispatchEvent(new Event('change'));
 		})()`, nil),
 		chromedp.WaitVisible(`[data-field="corpus"].active`),
@@ -254,7 +254,7 @@ func TestE2EDStrongLinkNavigatesToDefine(t *testing.T) {
 		chromedp.SetValue(`input[name="word"]`, "2", chromedp.ByQuery), // scope to the single G0859 word, so the row selectors below are unambiguous
 		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
-		// word row columns: ordinal, text, lemma, dstrong, gloss, grammar, witnesses, confidence
+		// interlinear row columns: ordinal, text, lemma, dstrong, gloss, grammar, witnesses, confidence
 		chromedp.Click(`#results tbody tr td:nth-child(4) a.xlink`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.entry-card`, chromedp.ByQuery),
 		chromedp.Value(`#mode`, &mode, chromedp.ByID),
@@ -290,7 +290,7 @@ func TestE2ELemmaLinkNavigatesToConcord(t *testing.T) {
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
-			sel.value = 'word';
+			sel.value = 'interlinear';
 			sel.dispatchEvent(new Event('change'));
 		})()`, nil),
 		chromedp.WaitVisible(`[data-field="corpus"].active`),
@@ -301,7 +301,7 @@ func TestE2ELemmaLinkNavigatesToConcord(t *testing.T) {
 		chromedp.SetValue(`input[name="word"]`, "2", chromedp.ByQuery), // scope to the single G0859 word, so the row selectors below are unambiguous
 		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
-		// word row columns: ordinal, text, lemma, dstrong, gloss, grammar, witnesses, confidence
+		// interlinear row columns: ordinal, text, lemma, dstrong, gloss, grammar, witnesses, confidence
 		chromedp.Click(`#results tbody tr td:nth-child(3) a.xlink`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
 		chromedp.Value(`#mode`, &mode, chromedp.ByID),
@@ -338,7 +338,7 @@ func TestE2EBackLinkRestoresPriorResults(t *testing.T) {
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
-			sel.value = 'word';
+			sel.value = 'interlinear';
 			sel.dispatchEvent(new Event('change'));
 		})()`, nil),
 		chromedp.WaitVisible(`[data-field="corpus"].active`),
@@ -349,7 +349,7 @@ func TestE2EBackLinkRestoresPriorResults(t *testing.T) {
 		chromedp.SetValue(`input[name="word"]`, "2", chromedp.ByQuery), // scope to the single G0859 word, so the row selectors below are unambiguous
 		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
-		// word row columns: ordinal, text, lemma, dstrong, gloss, grammar, witnesses, confidence
+		// interlinear row columns: ordinal, text, lemma, dstrong, gloss, grammar, witnesses, confidence
 		chromedp.Click(`#results tbody tr td:nth-child(4) a.xlink`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.entry-card`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#backLink`, chromedp.ByID),
@@ -359,11 +359,11 @@ func TestE2EBackLinkRestoresPriorResults(t *testing.T) {
 		chromedp.Text(`#results`, &resultsAfterBack, chromedp.ByQuery),
 	)
 	skipIfNoBrowser(t, err)
-	if modeAfterBack != "word" {
-		t.Errorf("mode after back = %q, want word (the mode before the cross-link jump)", modeAfterBack)
+	if modeAfterBack != "interlinear" {
+		t.Errorf("mode after back = %q, want interlinear (the mode before the cross-link jump)", modeAfterBack)
 	}
 	if !strings.Contains(resultsAfterBack, "G0859") {
-		t.Errorf("results after back = %q, want the original word results restored", resultsAfterBack)
+		t.Errorf("results after back = %q, want the original interlinear results restored", resultsAfterBack)
 	}
 }
 
@@ -390,7 +390,7 @@ func TestE2EDStrongHoverShowsGlossTooltip(t *testing.T) {
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
-			sel.value = 'word';
+			sel.value = 'interlinear';
 			sel.dispatchEvent(new Event('change'));
 		})()`, nil),
 		chromedp.WaitVisible(`[data-field="corpus"].active`),
@@ -401,7 +401,7 @@ func TestE2EDStrongHoverShowsGlossTooltip(t *testing.T) {
 		chromedp.SetValue(`input[name="word"]`, "2", chromedp.ByQuery), // scope to the single G0859 word, so the row selectors below are unambiguous
 		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
-		// word row columns: ordinal, text, lemma, dstrong, gloss, grammar, witnesses, confidence
+		// interlinear row columns: ordinal, text, lemma, dstrong, gloss, grammar, witnesses, confidence
 		chromedp.Evaluate(`document.querySelector('#results tbody tr td:nth-child(4) a.xlink').dispatchEvent(new Event('mouseenter'))`, nil),
 		chromedp.Sleep(600*time.Millisecond), // past the 250ms debounce + a real fetch round trip
 		chromedp.Text(`.gloss-tooltip`, &tooltipText, chromedp.ByQuery),
@@ -441,7 +441,7 @@ func TestE2EAttestationBadgeIsVisibleAndReachable(t *testing.T) {
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
-			sel.value = 'word';
+			sel.value = 'interlinear';
 			sel.dispatchEvent(new Event('change'));
 		})()`, nil),
 		chromedp.WaitVisible(`[data-field="corpus"].active`),
@@ -504,7 +504,7 @@ func TestE2EVerseWordHoverAndClickThrough(t *testing.T) {
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
-			sel.value = 'word';
+			sel.value = 'interlinear';
 			sel.dispatchEvent(new Event('change'));
 		})()`, nil),
 		chromedp.WaitVisible(`[data-field="corpus"].active`),
@@ -559,7 +559,7 @@ func TestE2EVerseWordHoverAndClickThrough(t *testing.T) {
 // edge must be stated rather than silently missing.
 //
 // The fixture holds MAT 26:28 and 26:29, with TAGNT words only on 26:28.
-// So Verse mode can step forward and Word mode cannot, from the same
+// So Verse mode can step forward and Interlinear mode cannot, from the same
 // reference - which is the scoping the engine exists to answer.
 func TestE2EVerseNavigationStepsAndStops(t *testing.T) {
 	e, err := engine.Open(buildFixture(t))
@@ -573,7 +573,7 @@ func TestE2EVerseNavigationStepsAndStops(t *testing.T) {
 	runCtx, cancel := context.WithTimeout(newE2EContext(t), 20*time.Second)
 	defer cancel()
 
-	var navText, resultsAfterNext, verseFieldAfterNext, wordModeEndText string
+	var navText, resultsAfterNext, verseFieldAfterNext, interlinearEndText string
 	err = chromedp.Run(runCtx,
 		// --- Verse mode: a real step forward ---
 		chromedp.Navigate(ts.URL+"/app/"),
@@ -591,12 +591,12 @@ func TestE2EVerseNavigationStepsAndStops(t *testing.T) {
 		chromedp.Text(`#results`, &resultsAfterNext, chromedp.ByQuery),
 		chromedp.Value(`input[name="verse"]`, &verseFieldAfterNext, chromedp.ByQuery),
 
-		// --- Word mode: same reference, no next, and it says why ---
+		// --- Interlinear mode: same reference, no next, and it says why ---
 		chromedp.Navigate(ts.URL+"/app/"),
 		chromedp.WaitVisible(`#search`, chromedp.ByID),
 		chromedp.Evaluate(`(() => {
 			const sel = document.querySelector('#mode');
-			sel.value = 'word';
+			sel.value = 'interlinear';
 			sel.dispatchEvent(new Event('change'));
 		})()`, nil),
 		chromedp.WaitVisible(`[data-field="corpus"].active`),
@@ -606,7 +606,7 @@ func TestE2EVerseNavigationStepsAndStops(t *testing.T) {
 		chromedp.SetValue(`select[name="corpus"]`, "TAGNT", chromedp.ByQuery),
 		chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.vnav`, chromedp.ByQuery),
-		chromedp.Text(`.vnav`, &wordModeEndText, chromedp.ByQuery),
+		chromedp.Text(`.vnav`, &interlinearEndText, chromedp.ByQuery),
 	)
 	skipIfNoBrowser(t, err)
 
@@ -621,8 +621,85 @@ func TestE2EVerseNavigationStepsAndStops(t *testing.T) {
 	}
 	// The corpus edge is stated, and names the corpus rather than leaving a
 	// reader to guess why the button is gone.
-	if !strings.Contains(wordModeEndText, "TAGNT") {
-		t.Errorf("word-mode nav = %q, want the edge stated with the corpus named", wordModeEndText)
+	if !strings.Contains(interlinearEndText, "TAGNT") {
+		t.Errorf("interlinear-mode nav = %q, want the edge stated with the corpus named", interlinearEndText)
+	}
+}
+
+// TestE2EReadModeHandlesBothSingleVerseAndRange drives the collapse through
+// a real browser: one pill, one set of fields, and the "through" boxes
+// decide whether the client asks /verse or /passage.
+//
+// This is the test that would have caught the original bug. Verse and
+// Passage each worked perfectly in isolation, which is why nothing failed -
+// what was wrong was that they produced the same result, and only a
+// comparison shows that. So this asserts the two branches actually differ.
+func TestE2EReadModeHandlesBothSingleVerseAndRange(t *testing.T) {
+	e, err := engine.Open(buildFixture(t))
+	if err != nil {
+		t.Fatalf("engine.Open: %v", err)
+	}
+	defer e.Close()
+	ts := httptest.NewServer(httpapi.New(e).Handler())
+	defer ts.Close()
+
+	runCtx, cancel := context.WithTimeout(newE2EContext(t), 20*time.Second)
+	defer cancel()
+
+	// The fixture holds MAT 26:28 and 26:29, both with KJV text.
+	// endVs == "" means leave the "through" boxes untouched, which is the
+	// state a reader arrives in - each fill re-navigates, so they start
+	// blank. (SetValue cannot write an empty string, and clearing them
+	// manually would test a different thing than the default.)
+	fill := func(endVs string) chromedp.Tasks {
+		tasks := chromedp.Tasks{
+			chromedp.Navigate(ts.URL + "/app/"),
+			chromedp.WaitVisible(`#search`, chromedp.ByID),
+			chromedp.SetValue(`input[name="book"]`, "MAT", chromedp.ByQuery),
+			chromedp.SetValue(`input[name="chapter"]`, "26", chromedp.ByQuery),
+			chromedp.SetValue(`input[name="verse"]`, "28", chromedp.ByQuery),
+		}
+		if endVs != "" {
+			tasks = append(tasks, chromedp.SetValue(`input[name="end_verse"]`, endVs, chromedp.ByQuery))
+		}
+		return append(tasks,
+			chromedp.Click(`#search button[type="submit"]`, chromedp.ByQuery),
+			chromedp.WaitVisible(`#results table`, chromedp.ByQuery),
+		)
+	}
+
+	var singleRows, rangeRows int
+	var singleHasNav, rangeHasNav bool
+	err = chromedp.Run(runCtx,
+		// Blank range -> one verse, via /verse, so it keeps its navigation.
+		fill(""),
+		chromedp.Evaluate(`document.querySelectorAll('#results tbody tr').length`, &singleRows),
+		chromedp.Evaluate(`!!document.querySelector('.vnav')`, &singleHasNav),
+
+		// Range end alone is enough - the chapter is inferred from the start,
+		// so "through verse 29" does not require retyping 26.
+		fill("29"),
+		chromedp.Evaluate(`document.querySelectorAll('#results tbody tr').length`, &rangeRows),
+		chromedp.Evaluate(`!!document.querySelector('.vnav')`, &rangeHasNav),
+	)
+	skipIfNoBrowser(t, err)
+
+	if singleRows != 1 {
+		t.Errorf("blank range returned %d rows, want 1 - it should read a single verse", singleRows)
+	}
+	if rangeRows != 2 {
+		t.Errorf("range 26:28-29 returned %d rows, want 2 - the end verse alone should widen the read", rangeRows)
+	}
+	if rangeRows == singleRows {
+		t.Error("reading a verse and reading a range gave the same result - the exact bug the collapse exists to prevent")
+	}
+	// Navigation applies to a single verse and is inapplicable to a range:
+	// a range has no one "next verse".
+	if !singleHasNav {
+		t.Error("single-verse read has no prev/next; reading one verse should still navigate")
+	}
+	if rangeHasNav {
+		t.Error("a range showed prev/next; there is no single next verse for a range, so the bar should be absent rather than empty")
 	}
 }
 

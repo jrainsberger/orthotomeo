@@ -12,13 +12,43 @@
 const WORD_CORPORA = new Set(["TAGNT", "TAHOT", "Swete", "OSS-LXX-lemma"]);
 
 const MODES = {
-  verse: {
-    endpoint: "/verse",
-    fields: ["book", "chapter", "verse", "editions"],
-  },
-  passage: {
-    endpoint: "/passage",
-    fields: ["book", "start_chapter", "start_verse", "end_chapter", "end_verse", "editions"],
+  // One Read mode replaces the old Verse and Passage pills. A verse is a
+  // passage of length one, so the two modes were asking the same question
+  // with different field names - and once both had defaults they returned
+  // byte-identical results, which is how it was noticed.
+  //
+  // The range end is optional: blank reads one verse. Which endpoint that
+  // means is the client's business, not the reader's, so this mode carries
+  // a request() instead of a fixed endpoint. Both endpoints are unchanged.
+  //
+  // /verse and /passage take different parameter NAMES for the same idea
+  // (chapter/verse vs start_chapter/start_verse), which is exactly the
+  // seam a reader should never have to see.
+  read: {
+    endpoint: "/verse", // the no-range case; request() overrides for a range
+    fields: ["book", "chapter", "verse", "end_chapter", "end_verse", "editions"],
+    request(params) {
+      const endCh = params.get("end_chapter");
+      const endVs = params.get("end_verse");
+      if (!endCh && !endVs) {
+        // A single verse. /verse also reports prev_ref/next_ref, so
+        // reading one verse keeps its navigation.
+        params.delete("end_chapter");
+        params.delete("end_verse");
+        return { url: "/verse", params, navigable: true };
+      }
+      // A range. Either end field alone is enough - the missing half
+      // defaults to the start, so "through verse 5" means what it looks
+      // like without also retyping the chapter.
+      const p = new URLSearchParams();
+      p.set("book", params.get("book") || "");
+      p.set("start_chapter", params.get("chapter") || "");
+      p.set("start_verse", params.get("verse") || "");
+      p.set("end_chapter", endCh || params.get("chapter") || "");
+      p.set("end_verse", endVs || params.get("verse") || "");
+      if (params.get("editions")) p.set("editions", params.get("editions"));
+      return { url: "/passage", params: p, navigable: false };
+    },
   },
   concord: {
     endpoint: "/concord",
@@ -27,8 +57,8 @@ const MODES = {
     // skips it because the field holds no named input.
     fields: ["query", "corpus", "by", "phrase", "window", "countfirst"],
   },
-  // One Word mode over /interlinear (T48). It replaced three pills - parse,
-  // attest and interlinear - that asked the same question three times:
+  // One Interlinear mode over /interlinear (T48). It replaced three pills -
+  // parse, attest and interlinear - that asked the same question three times:
   // /attest was a strict subset of /parse, and /interlinear carried
   // everything /parse did except attestation, which T48 added to it. So
   // /interlinear is now the complete word row and one request answers what
@@ -37,7 +67,7 @@ const MODES = {
   // The endpoints themselves are untouched and still separately documented:
   // an MCP client that wants attestation alone should not have to pull
   // grammar and gloss it will discard. This collapse is the UI's.
-  word: {
+  interlinear: {
     endpoint: "/interlinear",
     fields: ["book", "chapter", "verse", "word", "corpus"],
   },
@@ -139,8 +169,20 @@ function updateBackLink() {
   backLinkEl.hidden = historyStack.length === 0;
 }
 
-async function runSearch(mode) {
+// buildRequest resolves a mode to the URL and params it should actually
+// send. Most modes are a fixed endpoint; a mode with a request() picks
+// based on what the reader filled in (see read). navigable says whether
+// prev/next applies at all - a range has no single "next verse", so the
+// nav bar is not merely empty there, it is inapplicable.
+function buildRequest(mode) {
   const params = gatherParams(mode);
+  const spec = MODES[mode];
+  if (spec.request) return spec.request(params);
+  return { url: spec.endpoint, params, navigable: mode === "interlinear" };
+}
+
+async function runSearch(mode) {
+  const req = buildRequest(mode);
   statusEl.textContent = "loading...";
   statusEl.classList.remove("error");
   resultsEl.innerHTML = "";
@@ -148,7 +190,7 @@ async function runSearch(mode) {
   hideTooltip();
 
   try {
-    const res = await fetch(`${MODES[mode].endpoint}?${params.toString()}`);
+    const res = await fetch(`${req.url}?${req.params.toString()}`);
     const body = await res.json();
     if (!res.ok) {
       // An over-cap refusal is not a failure, it is the engine keeping its
@@ -165,7 +207,7 @@ async function runSearch(mode) {
       return;
     }
     statusEl.textContent = "";
-    render(mode, body);
+    render(mode, body, req);
   } catch (err) {
     statusEl.textContent = String(err);
     statusEl.classList.add("error");
@@ -297,12 +339,12 @@ function renderNav(mode, body) {
   );
 }
 
-function render(mode, body) {
+function render(mode, body, req) {
   if (mode === "define") {
     renderEntry(body);
     return;
   }
-  if (mode === "word") {
+  if (mode === "interlinear") {
     renderSummary(mode, (body.words || []).length, body);
     renderWords(body.words || []);
     renderNav(mode, body);
@@ -311,7 +353,10 @@ function render(mode, body) {
   }
   renderSummary(mode, (body.citations || []).length, body);
   renderCitations(body.citations || [], body.sources || {});
-  if (mode === "verse") renderNav(mode, body);
+  // Nav is gated on applicability, not on whether neighbours came back:
+  // a range has no single "next verse", so the bar is absent rather
+  // than showing two edge messages.
+  if (req && req.navigable) renderNav(mode, body);
   renderSources(body.sources || {});
 }
 
@@ -323,7 +368,7 @@ function render(mode, body) {
 function renderSummary(mode, n, body) {
   const rows = body.citations || body.words || [];
   const flagged = rows.filter((r) => r.confidence && r.confidence !== "High").length;
-  const noun = mode === "word" ? "words" : mode === "verse" || mode === "passage" ? "citations" : "matches";
+  const noun = mode === "interlinear" ? "words" : mode === "read" ? "citations" : "matches";
 
   const bar = el("div", { class: "result-bar" }, [
     el("div", { class: "result-what", text: describeQuery(mode) }),
@@ -371,13 +416,20 @@ function describeQuery(mode) {
     let ref = v("book").toUpperCase();
     if (v("chapter")) ref += ` ${v("chapter")}`;
     if (v("verse")) ref += `:${v("verse")}`;
+    // Echo the range when there is one, so a printed or pasted result says
+    // it read MAT 1:1-1:5 rather than just MAT 1:1.
+    if (v("end_chapter") || v("end_verse")) {
+      const endCh = v("end_chapter") || v("chapter");
+      const endVs = v("end_verse") || v("verse");
+      ref += endCh && endCh !== v("chapter") ? `-${endCh}:${endVs}` : `-${endVs}`;
+    }
     parts.push(ref);
   }
   if (v("query")) parts.push(v("query"));
   if (v("phrase")) parts.push(v("phrase"));
   if (v("dstrong")) parts.push(v("dstrong"));
   parts.push(mode);
-  if (v("corpus") && mode !== "verse" && mode !== "passage") parts.push(v("corpus"));
+  if (v("corpus") && mode !== "read") parts.push(v("corpus"));
   return parts.filter(Boolean).join(" · ");
 }
 
@@ -571,7 +623,7 @@ function refCell(ref, corpus) {
   const text = `${ref.book}.${ref.chapter}.${ref.verse}`;
   if (!corpus || !WORD_CORPORA.has(corpus)) return el("td", { text });
   return el("td", {}, [
-    xlink(text, () => crossLinkTo("word", { book: ref.book, chapter: String(ref.chapter), verse: String(ref.verse), corpus })),
+    xlink(text, () => crossLinkTo("interlinear", { book: ref.book, chapter: String(ref.chapter), verse: String(ref.verse), corpus })),
   ]);
 }
 

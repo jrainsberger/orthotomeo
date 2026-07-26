@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"regexp"
+
 	"strings"
 	"testing"
 )
@@ -77,6 +78,57 @@ func faqFromHTML(t *testing.T, html string) [][2]string {
 		out = append(out, [2]string{strings.TrimSpace(m[1]), strings.TrimSpace(m[2])})
 	}
 	return out
+}
+
+// TestReadModeCollapsesVerseAndPassage guards the collapse, and the bug that
+// forced it.
+//
+// Verse and Passage were separate pills asking the same question with
+// different parameter names. T49 gave both defaults, at which point Passage
+// opened on the range MAT 1:1-1:1 - and a one-verse range IS a verse, so the
+// two modes returned byte-identical results. A reader spotted it; no test
+// did, because each mode worked perfectly in isolation.
+//
+// Two properties keep it collapsed:
+//
+//  1. There is one text-reading pill, not two.
+//  2. Its range end has NO default. Blank means one verse, which is what a
+//     verse lookup always was - and any default here immediately recreates
+//     the "two names for one result" problem in a single mode.
+func TestReadModeCollapsesVerseAndPassage(t *testing.T) {
+	b, err := staticFiles.ReadFile("static/index.html")
+	if err != nil {
+		t.Fatalf("read embedded index.html: %v", err)
+	}
+	html := string(b)
+
+	for _, gone := range []string{`data-mode="verse"`, `data-mode="passage"`} {
+		if strings.Contains(html, gone) {
+			t.Errorf("%s is back - reading a verse and reading a range are one mode", gone)
+		}
+	}
+	if !strings.Contains(html, `data-mode="read"`) {
+		t.Error(`no data-mode="read" pill found`)
+	}
+
+	// The start of the reference keeps its defaults (T49: a fresh form must
+	// submit), but the end of the range must not have one.
+	for _, field := range []string{"chapter", "verse"} {
+		tag := regexp.MustCompile(`<input[^>]*name="` + field + `"[^>]*>`).FindString(html)
+		if !regexp.MustCompile(`value="\d+"`).MatchString(tag) {
+			t.Errorf("input %q lost its default; a fresh form must submit without typing", field)
+		}
+	}
+	for _, field := range []string{"end_chapter", "end_verse"} {
+		tag := regexp.MustCompile(`<input[^>]*name="` + field + `"[^>]*>`).FindString(html)
+		if tag == "" {
+			t.Fatalf("no input found for %q", field)
+		}
+		if regexp.MustCompile(`value="\d+"`).MatchString(tag) {
+			t.Errorf("input %q has a default (%s) - the range end must stay blank, or reading one verse and reading a range become the same request again",
+				field, tag)
+		}
+	}
 }
 
 func TestLandingFAQStructuredDataMatchesVisibleCopy(t *testing.T) {

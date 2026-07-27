@@ -116,9 +116,48 @@ func mustInsertWord(t *testing.T, db *sql.DB, verseID int64, sourceCode, ref str
 	}
 }
 
+// TestRunFailsWithoutQueryStatistics is the negative case for the
+// statistics check: a DB that is otherwise complete and correct, but was
+// built without ANALYZE, must be reported as a failure.
+//
+// The scenario is a real one and not hypothetical - it is exactly what
+// every DB built before v0.3.1 looks like, and what any future build path
+// that forgets store.Analyze would produce. Such a DB serves correct
+// results, so nothing else in this package objects to it; the whole point
+// of the check is that "correct but 10x slower" gets caught at build time
+// rather than in production (see store.Analyze).
+func TestRunFailsWithoutQueryStatistics(t *testing.T) {
+	db := setup(t)
+	seedFullCoverage(t, db, "", "")
+	// Deliberately no store.Analyze here.
+
+	report, err := verify.Run(db, nil)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if report.OK() {
+		t.Fatal("expected a failure for a DB built without ANALYZE, got a clean report")
+	}
+	var found bool
+	for _, iss := range report.Issues {
+		if iss.Check == "statistics" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected a 'statistics' issue, got: %+v", report.Issues)
+	}
+}
+
 func TestRunPassesOnCleanFixture(t *testing.T) {
 	db := setup(t)
 	seedFullCoverage(t, db, "", "")
+	// cmd/build analyzes after every loader finishes, and verify now checks
+	// that it did - so a "clean" fixture has to be built the same way to be
+	// representative of the artifact under test.
+	if err := store.Analyze(db); err != nil {
+		t.Fatalf("analyze: %v", err)
+	}
 
 	expect := []verify.CountExpectation{
 		{Label: "KJV verse_text", Query: `SELECT COUNT(*) FROM verse_text WHERE source_id = (SELECT id FROM sources WHERE code = ?)`, Args: []any{"KJV"}, Want: 66},

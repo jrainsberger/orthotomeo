@@ -281,18 +281,23 @@ func (e *Engine) MaxResults() int { return e.maxResults }
 // an unbounded (local) Engine pays nothing for it. Count itself is never
 // bounded - it reads numbers, not Citations, so it stays the way a caller
 // finds out how big a refused query actually is.
+//
+// It asks concord for the total alone (CountTotal), not the full Tally.
+// The per-book breakdown Count also computes is a second aggregation over
+// the whole corpus, and this function reads nothing but Total - so building
+// the map here was paying for a whole extra pass to throw the result away.
 func (e *Engine) checkResultLimit(op, query, corpus, by string) error {
 	if e.maxResults <= 0 {
 		return nil
 	}
-	tally, err := concord.Count(e.db, query, corpus, by)
+	total, err := concord.CountTotal(e.db, query, corpus, by)
 	if err != nil {
 		return err
 	}
-	if tally.Total <= e.maxResults {
+	if total <= e.maxResults {
 		return nil
 	}
-	return &ResultTooLargeError{Op: op, Matched: tally.Total, Limit: e.maxResults}
+	return &ResultTooLargeError{Op: op, Matched: total, Limit: e.maxResults}
 }
 
 // --- T17: parse / lemmatize ---

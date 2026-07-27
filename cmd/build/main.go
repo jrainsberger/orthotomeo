@@ -144,6 +144,14 @@ func run(out, root, reference string, doVerify bool) error {
 		return err
 	}
 
+	// Collect index statistics last, once every loader and the aligner have
+	// finished, so they describe the corpus as shipped. Not a nice-to-have:
+	// idx_words_lemma makes the query planner WORSE without them (see
+	// store.Analyze for the measured numbers).
+	if err := store.Analyze(db); err != nil {
+		return err
+	}
+
 	if doVerify {
 		return runVerify(db)
 	}

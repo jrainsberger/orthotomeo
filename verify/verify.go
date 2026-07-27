@@ -123,10 +123,50 @@ func Run(db *sql.DB, expectations []CountExpectation) (Report, error) {
 	if err := checkDstrongMorphResolution(db, &r); err != nil {
 		return r, err
 	}
+	if err := checkQueryStatistics(db, &r); err != nil {
+		return r, err
+	}
 	if err := checkCounts(db, expectations, &r); err != nil {
 		return r, err
 	}
 	return r, nil
+}
+
+// checkQueryStatistics asserts the built DB carries the index statistics
+// idx_words_lemma needs to be safe.
+//
+// This is the one check here that is about cost rather than correctness,
+// and it earns its place because the failure it catches is otherwise
+// invisible. A DB missing its statistics answers every query in this file
+// correctly; it just makes the planner prefer idx_words_lemma's useless
+// source_id seek over idx_words_verse's precise one in the phrase chain
+// walk, measured at 10x slower and 5.4GB of reads for a single
+// ConcordPhrase (see store.Analyze). Nothing else in the build would say a
+// word about it.
+//
+// It lives in verify, rather than only in a unit test, because the thing
+// worth guarding is the artifact cmd/build actually ships - a unit test can
+// only prove store.Analyze works when called, not that the build called it.
+func checkQueryStatistics(db *sql.DB, r *Report) error {
+	var present int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_stat1'`).Scan(&present); err != nil {
+		return fmt.Errorf("checkQueryStatistics: %w", err)
+	}
+	if present == 0 {
+		r.fail("statistics", "sqlite_stat1 is missing - ANALYZE never ran for this build. "+
+			"idx_words_lemma degrades the query planner without it (store.Analyze has the numbers)")
+		return nil
+	}
+	for _, idx := range []string{"idx_words_lemma", "idx_words_verse"} {
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_stat1 WHERE tbl = 'words' AND idx = ?`, idx).Scan(&n); err != nil {
+			return fmt.Errorf("checkQueryStatistics %s: %w", idx, err)
+		}
+		if n == 0 {
+			r.fail("statistics", "no ANALYZE statistics for %s - the planner cannot weigh it against the alternatives", idx)
+		}
+	}
+	return nil
 }
 
 // checkSourceIDs asserts every words/verse_text row carries a non-null

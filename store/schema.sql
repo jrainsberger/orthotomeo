@@ -182,3 +182,39 @@ CREATE TABLE IF NOT EXISTS words (
 
 CREATE INDEX IF NOT EXISTS idx_words_verse ON words(verse_id);
 CREATE INDEX IF NOT EXISTS idx_words_dstrong ON words(dstrong);
+
+-- Every lemma concordance query is scoped to one corpus and matched on
+-- lemma, and without this index all of them were full scans of the largest
+-- table in the database (1.35M rows / ~213MB): SCAN words, plus a TEMP
+-- B-TREE for the DISTINCT in concord.resolveLemmaVariants. Measured on the
+-- real DB, one bounded concord_lemma request read 672MB off disk - the
+-- whole file, three times over - and took 1.8s.
+--
+-- Column order is (source_id, lemma), not the reverse, and both halves earn
+-- their place:
+--
+--   * source_id first because every query already filters on it (a
+--     concordance is always "within THIS corpus"), so it is the seek key
+--     that confines the rest of the walk to one corpus.
+--   * lemma second makes the index COVERING for resolveLemmaVariants'
+--     "SELECT DISTINCT lemma WHERE source_id = ?" - the values arrive
+--     already grouped and in order, so the temp B-tree disappears entirely
+--     and the read never touches the table at all.
+--
+-- The covering property is what matters most here, because matchClause's
+-- compound-lemma patterns (see its doc comment) include leading-wildcard
+-- LIKEs that no index can seek. Those still scan - but they now scan a
+-- ~24MB index instead of a 213MB table, which is where the bulk of the
+-- improvement comes from. Same request after this index: 12MB and 143ms.
+--
+-- REQUIRES ANALYZE. This index is not safe on its own: without statistics
+-- the planner over-trusts its leading source_id column (only ~4 distinct
+-- values) and hijacks the per-verse lookup in concord.nextTokenInVerse,
+-- making ConcordPhrase 10x SLOWER than having no index at all. cmd/build
+-- runs store.Analyze after every loader for exactly this reason - see its
+-- doc comment for the measurements. Do not add this index to a build path
+-- that does not also analyze.
+--
+-- Cost is ~24MB of database file, paid once at build time (~1.4s, plus
+-- ~0.9s for ANALYZE).
+CREATE INDEX IF NOT EXISTS idx_words_lemma ON words(source_id, lemma);

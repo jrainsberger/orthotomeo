@@ -3220,3 +3220,145 @@ T53 (gloss search)  - V2, last by decision; cognate half overlaps T46
 
 T48 and T51 touch the same UI surface and are cheaper together than apart.
 T47 is the only correctness item in the phase.
+
+---
+
+## T56 - concordance query cost (v0.3.1)
+
+**Filed and built 2026-07-26.** Investigation started from "the Cloud Run
+container sits at ~200MB"; the memory reading turned out to be a symptom, and
+the cause was query cost.
+
+### What was actually wrong
+
+Nothing was holding data in memory. Measured on the cloud-configured engine
+(`WithMaxResults(DefaultPublicMaxResults)`), after hundreds of requests
+including the heaviest the public API allows: Go live heap 1.2MB, total
+`runtime.Sys` 23MB. SQLite's own page cache is capped at the 2MB default
+(`cache_size = -2000`, `mmap_size = 0`), both verified against the real DB.
+
+The reported ~200MB is kernel page cache of the baked-in DB file, which
+cgroup v2 (and therefore Cloud Run's memory metric) charges to the container.
+`data/orthotomeo.db` is 213,745,664 bytes = 203.8 MiB, which is the number.
+
+What filled it that fast: `words` (1,349,156 rows) had indexes only on
+`verse_id` and `dstrong`, so every lemma query was a full table scan. Query
+plans before the fix:
+
+```
+SELECT DISTINCT lemma FROM words WHERE source_id = ?  ->  SCAN words + USE TEMP B-TREE FOR DISTINCT
+SELECT COUNT(*)      FROM words w WHERE w.lemma = ?   ->  SCAN w
+```
+
+and `resolveLemmaVariants` (the first plan) ran four times per bounded
+request: `engine.checkResultLimit` -> `Count` -> `countMatches` +
+`countMatchesByBook`, then `concord.ConcordLemma` -> `countMatches` again +
+`wordsMatching`. Eight full scans of the largest table to answer one
+question. One `concord_lemma` request read **672.6MB off disk** against a
+213.7MB database - the whole file, three times over - in 1.81s.
+
+### Decisions
+
+**1. Add `idx_words_lemma ON words(source_id, lemma)`.** Column order is
+load-bearing and is argued in schema.sql: `source_id` first confines the walk
+to one corpus, `lemma` second makes the index covering for the DISTINCT, so
+the temp B-tree disappears. The covering property carries most of the win,
+because `matchClause`'s compound-lemma patterns include leading-wildcard
+LIKEs that no index can seek - those still scan, but scan a ~24MB index
+instead of a 213MB table. Cost: ~24MB of DB file.
+
+**2. `ANALYZE` at build time is part of the same decision, not a separate
+tuning pass.** This is the one that would have shipped a regression. The
+index alone made `ConcordPhrase` **10x worse**: with no statistics the
+planner over-trusts `idx_words_lemma`'s leading `source_id` column (only ~4
+distinct values, so it selects roughly a quarter of the corpus), and hijacks
+the per-verse lookup in `nextTokenInVerse` - which runs once per anchor.
+Measured 514MB/1.6s -> 5397MB/65s. Isolated to the single statement: 2.99MB
+per chain lookup without statistics, 0.01MB with. `store.Analyze`, called by
+`cmd/build` after every loader, inverts the choice back.
+
+Weight: **hard constraint**. Do not add this index to a build path that does
+not also analyze. Recorded in `store.Analyze`, in schema.sql next to the
+index, and enforced by `verify`.
+
+**3. Resolve lemma variants once per request** and pass the resolved set down
+to `countMatches`/`wordsMatching`/`nextTokenInVerse` instead of each
+re-deriving it. Worst case was `ConcordPhrase`, which resolved once per
+anchor per token: a two-token phrase with 2000 anchors did 2000 whole-corpus
+scans to answer one query. Pure motion, identical results.
+
+**4. `engine.checkResultLimit` uses the new `concord.CountTotal`,** not
+`Count`. It reads nothing but `Total`, and building the per-book map cost a
+second whole-corpus aggregation that was discarded.
+
+**Rejected: `(lemma, source_id)` column order** (with and without ANALYZE),
+which was measured as a hedge against the planner problem in decision 2. It
+is worse on every operation than `(source_id, lemma)` + ANALYZE - roughly
+15x worse on the lemma path - because it gives up the corpus-scoped seek.
+Fixing the statistics is the right fix; reordering the index to dodge a
+planner mistake would have been treating the symptom.
+
+### Measured result
+
+Cloud config, same queries. v0.3.1 column measured against the real rebuilt
+`data/orthotomeo.db` (240.7MB, built 2026-07-27), not a synthesized one.
+Reads are bytes off disk per request:
+
+| request | v0.3.0 | v0.3.1 | |
+|---|---|---|---|
+| `GetVerse` | 0.9MB / 21ms | 0.9MB / 23ms | unchanged |
+| `Parse` | 0.9MB / 24ms | 0.1MB / 22ms | unchanged |
+| `Count(logos)` | 336.3MB / 876ms | 9.7MB / 87ms | 35x |
+| `ConcordLemma(logos)` | 672.6MB / 1.81s | 14.5MB / 148ms | 46x, 12x faster |
+| refused `ConcordLemma(ho)` | 336.3MB / 1.06s | 4.8MB / 43ms | 70x |
+| `ConcordPhrase(eis aphesin)` | 513.7MB / 1.58s | 28.2MB / 333ms | 18x |
+
+A mixed 200-verse + 10-concordance run reads 156.7MB in total, where ten
+concordance requests alone would previously have read about 6.7GB. Because a
+request now touches ~15MB instead of ~670MB, the steady-state page cache is
+bounded by what is actually read rather than by the file size - which is what
+the Cloud Run metric was reflecting.
+
+Go-side memory is unchanged and was never the issue: live heap 0.5MB, total
+`runtime.Sys` 17.0MB after that run. The stdio MCP server peaks at 23.1MB
+serving `get_verse` and `count`.
+
+**Correctness confirmed against the same build:** `count` for λόγος in TAGNT
+returns the identical per-book tally v0.3.0 returned (total 332; ACT 65, JHN
+40, MAT 33, LUK 32, 1CO 17, REV 18, HEB 12 ...). Same answers, far less work
+to get them. The full suite passes, and `cmd/build --verify` reports OK
+including the new statistics check.
+
+### Tests
+
+- `concord/queryplan_internal_test.go` pins the plans that plan text CAN
+  verify: covering index used, no temp B-tree for the DISTINCT. Verified red
+  when the index is removed, and confirmed against the real analyzed corpus
+  rather than only against the fixture.
+- The fixture mirrors the real corpus's SELECTIVITY (about 19 words per
+  verse, about 59 occurrences per lemma), because those ratios are what the
+  planner compares. An earlier fixture had them inverted and produced a
+  confident, wrong answer.
+- **No plan-text assertion for the chain walk, deliberately.** EXPLAIN QUERY
+  PLAN prints the identical line for both the 0.01MB and the 2.99MB execution
+  of that statement, so a plan assertion there would fail against a correctly
+  built DB while still not measuring what differs. The mechanism (statistics
+  present) is asserted instead.
+- `verify.checkQueryStatistics` fails the build if `sqlite_stat1` is missing
+  or lacks entries for the words indexes, with a negative-case test. This
+  lives in `verify` rather than only in a unit test because a unit test can
+  only prove `store.Analyze` works when called, not that `cmd/build` called
+  it.
+
+### Follow-ups not taken
+
+- `by=surface` queries have the same pathology (no index on
+  `words(source_id, surface)`). Not measured this session; a separate ticket.
+- A build-time `lemma_variants` table would turn the remaining DISTINCT scan
+  into a seek and take a concordance request to near-zero reads. Deferred:
+  the current numbers do not justify a new table yet.
+- `GOMEMLIMIT=200MiB` in `deploy/cloud-run-deploy.sh` was set on the
+  reasoning that "SQLite's page cache is Go heap" under modernc. True in
+  principle, but `cache_size` caps it at 2MB and real heap demand is ~25MB,
+  so the setting is harmless but is not what keeps the container alive. Left
+  as-is; worth revisiting if `--memory` is ever retuned.

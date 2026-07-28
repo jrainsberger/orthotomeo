@@ -82,6 +82,26 @@ func buildFixture(t *testing.T) string {
 		t.Fatalf("insert verse_text: %v", err)
 	}
 
+	// A second canonical verse with KJV text but deliberately NO TAGNT words
+	// (T50). This makes the fixture exercise both navigation scopes at once:
+	// /verse can step 26:28 -> 26:29 on the canonical spine, while
+	// /interlinear over TAGNT has nowhere to go from 26:28, because the only
+	// later verse carries no words in that corpus. Adding no words also
+	// leaves every concordance and count assertion in this file untouched.
+	res, err = db.Exec(`INSERT INTO verses (versification, book_id, chapter, verse) VALUES ('canonical', ?, 26, 29)`, matBook)
+	if err != nil {
+		t.Fatalf("insert neighbour verse: %v", err)
+	}
+	nextVerseID, err := res.LastInsertId()
+	if err != nil {
+		t.Fatalf("last insert id: %v", err)
+	}
+	if _, err := db.Exec(`
+		INSERT INTO verse_text (verse_id, source_id, native_ref, text)
+		VALUES (?, (SELECT id FROM sources WHERE code = 'KJV'), 'Mat.26.29', 'I will not drink henceforth of this fruit of the vine')`, nextVerseID); err != nil {
+		t.Fatalf("insert neighbour verse_text: %v", err)
+	}
+
 	if err := db.Close(); err != nil {
 		t.Fatalf("close build handle: %v", err)
 	}
@@ -129,6 +149,83 @@ func TestVerseEndpoint(t *testing.T) {
 	}
 }
 
+// navBody is the T50 navigation envelope. Pointers, so the test can tell
+// "no neighbour" from "zero" - which is the whole contract: absent means
+// there is genuinely nothing there.
+type navBody struct {
+	Prev *struct {
+		Book    string `json:"book"`
+		Chapter int    `json:"chapter"`
+		Verse   int    `json:"verse"`
+	} `json:"prev_ref"`
+	Next *struct {
+		Book    string `json:"book"`
+		Chapter int    `json:"chapter"`
+		Verse   int    `json:"verse"`
+	} `json:"next_ref"`
+}
+
+// TestVerseEndpointReportsCanonicalNeighbours is T50 on the verse-text side.
+// The fixture holds MAT 26:28 and 26:29 and nothing else, so 26:28 is both
+// the first verse on this spine (no prev) and has a real next.
+func TestVerseEndpointReportsCanonicalNeighbours(t *testing.T) {
+	ts := newTestServer(t)
+	var body navBody
+	res := getJSON(t, ts, "/verse?book=MAT&chapter=26&verse=28&editions=KJV", &body)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", res.StatusCode)
+	}
+	if body.Prev != nil {
+		t.Errorf("prev_ref = %+v, want it absent - 26:28 is the first verse on this spine", body.Prev)
+	}
+	if body.Next == nil {
+		t.Fatal("next_ref absent, want MAT 26:29")
+	}
+	if body.Next.Book != "MAT" || body.Next.Chapter != 26 || body.Next.Verse != 29 {
+		t.Errorf("next_ref = %+v, want MAT 26:29", body.Next)
+	}
+}
+
+// TestVerseEndpointOmitsNeighbourAtTheEnd pins that the far edge reports
+// absence rather than echoing itself back, which would loop a reader.
+func TestVerseEndpointOmitsNeighbourAtTheEnd(t *testing.T) {
+	ts := newTestServer(t)
+	var body navBody
+	getJSON(t, ts, "/verse?book=MAT&chapter=26&verse=29&editions=KJV", &body)
+	if body.Next != nil {
+		t.Errorf("next_ref = %+v, want it absent at the last verse", body.Next)
+	}
+	if body.Prev == nil || body.Prev.Verse != 28 {
+		t.Errorf("prev_ref = %+v, want MAT 26:28", body.Prev)
+	}
+}
+
+// TestInterlinearNeighboursAreScopedToTheCorpus is the reason navigation is
+// answered by the engine rather than computed by a client. MAT 26:29 exists
+// canonically - /verse steps to it happily - but carries no TAGNT words, so
+// a word-by-word reader has nowhere to go. A client doing arithmetic over
+// chapter lengths would offer a Next that lands on an empty result.
+func TestInterlinearNeighboursAreScopedToTheCorpus(t *testing.T) {
+	ts := newTestServer(t)
+	var body navBody
+	res := getJSON(t, ts, "/interlinear?book=MAT&chapter=26&verse=28&corpus=TAGNT", &body)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", res.StatusCode)
+	}
+	if body.Next != nil {
+		t.Errorf("next_ref = %+v, want it absent - MAT 26:29 has no TAGNT words, so it is the corpus edge", body.Next)
+	}
+
+	// Same reference, canonical scope: the neighbour IS there. Asserting
+	// both in one place is what proves the scoping is real and not just a
+	// query that happens to return nothing.
+	var canonical navBody
+	getJSON(t, ts, "/verse?book=MAT&chapter=26&verse=28&editions=KJV", &canonical)
+	if canonical.Next == nil {
+		t.Error("canonical next_ref absent - the two scopes should disagree here, and that disagreement is the feature")
+	}
+}
+
 // TestVerseEndpointBookNameVariants covers the reported bug: "LUK" (the
 // USFM code) resolved but "LUKE"/"Luke"/"luke" (the full English name, any
 // case) did not, because queryRef passed the raw query param straight
@@ -148,6 +245,57 @@ func TestVerseEndpointBookNameVariants(t *testing.T) {
 			}
 			if len(body.Citations) != 1 || body.Citations[0].Text != "blood of the new testament" {
 				t.Errorf("citations = %+v, want the seeded KJV text", body.Citations)
+			}
+		})
+	}
+}
+
+// TestVerseEndpointEditionsFailLoudly is the regression test for the reported
+// request: GET /verse?book=John&chapter=1&verse=1&editions=kjv returned HTTP
+// 200 with "citations": null. Three different mistakes all produced that same
+// silence - a wrong-case code, an unknown code, and no editions at all - which
+// on an engine whose contract is complete-or-fail is the worst possible
+// answer: indistinguishable from "this verse has no text in that edition".
+func TestVerseEndpointEditionsFailLoudly(t *testing.T) {
+	ts := newTestServer(t)
+	base := "/verse?book=MAT&chapter=26&verse=28"
+
+	t.Run("lower-case code resolves", func(t *testing.T) {
+		var body struct {
+			Citations []struct {
+				Edition string `json:"edition"`
+			} `json:"citations"`
+		}
+		res := getJSON(t, ts, base+"&editions=kjv", &body)
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("status = %d, want 200", res.StatusCode)
+		}
+		if len(body.Citations) != 1 || body.Citations[0].Edition != "KJV" {
+			t.Errorf("citations = %+v, want one KJV citation - book names already resolve case-insensitively, editions must too", body.Citations)
+		}
+	})
+
+	for _, tc := range []struct {
+		name  string
+		query string
+	}{
+		{"unknown code", base + "&editions=NOT-A-REAL-EDITION"},
+		{"no editions at all", base},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := http.Get(ts.URL + tc.query)
+			if err != nil {
+				t.Fatalf("GET: %v", err)
+			}
+			defer res.Body.Close()
+			if res.StatusCode != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 - an empty 200 cannot be told apart from a genuinely empty result", res.StatusCode)
+			}
+			b, _ := io.ReadAll(res.Body)
+			// The error has to name the valid editions, or the caller is
+			// left guessing at exactly the moment they got it wrong.
+			if !strings.Contains(string(b), "KJV") {
+				t.Errorf("error body %q does not name the valid editions", b)
 			}
 		})
 	}

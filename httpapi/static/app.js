@@ -12,13 +12,43 @@
 const WORD_CORPORA = new Set(["TAGNT", "TAHOT", "Swete", "OSS-LXX-lemma"]);
 
 const MODES = {
-  verse: {
-    endpoint: "/verse",
-    fields: ["book", "chapter", "verse", "editions"],
-  },
-  passage: {
-    endpoint: "/passage",
-    fields: ["book", "start_chapter", "start_verse", "end_chapter", "end_verse", "editions"],
+  // One Read mode replaces the old Verse and Passage pills. A verse is a
+  // passage of length one, so the two modes were asking the same question
+  // with different field names - and once both had defaults they returned
+  // byte-identical results, which is how it was noticed.
+  //
+  // The range end is optional: blank reads one verse. Which endpoint that
+  // means is the client's business, not the reader's, so this mode carries
+  // a request() instead of a fixed endpoint. Both endpoints are unchanged.
+  //
+  // /verse and /passage take different parameter NAMES for the same idea
+  // (chapter/verse vs start_chapter/start_verse), which is exactly the
+  // seam a reader should never have to see.
+  read: {
+    endpoint: "/verse", // the no-range case; request() overrides for a range
+    fields: ["book", "chapter", "verse", "end_chapter", "end_verse", "editions"],
+    request(params) {
+      const endCh = params.get("end_chapter");
+      const endVs = params.get("end_verse");
+      if (!endCh && !endVs) {
+        // A single verse. /verse also reports prev_ref/next_ref, so
+        // reading one verse keeps its navigation.
+        params.delete("end_chapter");
+        params.delete("end_verse");
+        return { url: "/verse", params, navigable: true };
+      }
+      // A range. Either end field alone is enough - the missing half
+      // defaults to the start, so "through verse 5" means what it looks
+      // like without also retyping the chapter.
+      const p = new URLSearchParams();
+      p.set("book", params.get("book") || "");
+      p.set("start_chapter", params.get("chapter") || "");
+      p.set("start_verse", params.get("verse") || "");
+      p.set("end_chapter", endCh || params.get("chapter") || "");
+      p.set("end_verse", endVs || params.get("verse") || "");
+      if (params.get("editions")) p.set("editions", params.get("editions"));
+      return { url: "/passage", params: p, navigable: false };
+    },
   },
   concord: {
     endpoint: "/concord",
@@ -27,14 +57,16 @@ const MODES = {
     // skips it because the field holds no named input.
     fields: ["query", "corpus", "by", "phrase", "window", "countfirst"],
   },
-  parse: {
-    endpoint: "/parse",
-    fields: ["book", "chapter", "verse", "word", "corpus"],
-  },
-  attest: {
-    endpoint: "/attest",
-    fields: ["book", "chapter", "verse", "word", "corpus"],
-  },
+  // One Interlinear mode over /interlinear (T48). It replaced three pills -
+  // parse, attest and interlinear - that asked the same question three times:
+  // /attest was a strict subset of /parse, and /interlinear carried
+  // everything /parse did except attestation, which T48 added to it. So
+  // /interlinear is now the complete word row and one request answers what
+  // used to take three modes.
+  //
+  // The endpoints themselves are untouched and still separately documented:
+  // an MCP client that wants attestation alone should not have to pull
+  // grammar and gloss it will discard. This collapse is the UI's.
   interlinear: {
     endpoint: "/interlinear",
     fields: ["book", "chapter", "verse", "word", "corpus"],
@@ -123,22 +155,127 @@ function applyParams(mode, params) {
 }
 
 // --- search + history --------------------------------------------------
+//
+// The URL is the state (T54). Before this the app never touched location,
+// so the browser had no record that anything had happened: Back left the
+// app entirely, refresh reset to defaults, and no result could be shared.
+//
+// There was also a private historyStack driving a "‹ back" link, which
+// tracked only cross-link jumps. That was the real defect - two history
+// models that disagreed about what "back" meant, one of them invisible to
+// the button every reader reaches for first. It is gone; the affordance
+// remains and delegates to the browser.
+//
+// State lives in the query string rather than a hash: /app/ is served
+// regardless of query, so nothing on the server changes, and the URL is
+// shareable. Every search pushes an entry, including a prev/next step -
+// Back undoing a Next is what a reader expects, and the cost (reading
+// twenty verses means twenty entries) is the honest trade.
 
-// historyStack holds one entry per cross-link navigation (not every
-// search - only pushed when a cross-link jumps you to a different mode),
-// so "back" undoes "I clicked into a definition/concordance/interlinear
-// view from a result row," not a full undo-every-search log.
-const historyStack = [];
+// urlFor renders a mode plus its form state as the address that would
+// reproduce it.
+function urlFor(mode) {
+  const params = gatherParams(mode);
+  params.set("mode", mode);
+  return `${window.location.pathname}?${params.toString()}`;
+}
 
+// depth is how many entries deep into THIS app the reader is. Every state
+// carries its own, because window.history.length counts the whole browsing
+// session - it is already 2 on arrival from the landing page, so it cannot
+// answer "is there an in-app result behind me".
+//
+// depth 0 is the unsubmitted form. It is a real state worth recording: Back
+// from a first search should land on the empty form, not on a stateless
+// entry that leaves stale results on screen while the URL says otherwise.
+let depth = 0;
+
+// recordState puts the current mode and form state in the address bar.
+function recordState(mode, replace, ran) {
+  if (!replace) depth += 1;
+  const state = { mode, params: gatherParams(mode).toString(), depth, ran };
+  const url = ran ? urlFor(mode) : window.location.pathname;
+  if (replace) window.history.replaceState(state, "", url);
+  else window.history.pushState(state, "", url);
+  updateBackLink();
+}
+
+// updateBackLink shows the affordance only when there is an in-app entry
+// behind the reader. At depth 0 the previous entry belongs to whatever site
+// they came from, and offering "back" for that would be a lie about what
+// the link does.
 function updateBackLink() {
   // The `hidden` attribute rather than an inline display style: the markup
   // starts hidden without a style="" attribute, which keeps the page clean
   // under a CSP with no 'unsafe-inline' for styles.
-  backLinkEl.hidden = historyStack.length === 0;
+  backLinkEl.hidden = depth === 0;
 }
 
-async function runSearch(mode) {
+// restore applies a recorded state to the form and re-runs it. Re-fetching
+// rather than caching rendered markup keeps one source of truth for what a
+// result looks like; results are small and Back is infrequent.
+//
+// A state with ran=false is the pristine form: restore the fields and clear
+// the results rather than firing a search nobody asked for.
+function restore(state) {
+  if (!state || !MODES[state.mode]) return false;
+  depth = state.depth || 0;
+  modeSelect.value = state.mode;
+  showFieldsFor(state.mode);
+  syncPills(state.mode);
+  applyParams(state.mode, new URLSearchParams(state.params || ""));
+  if (state.ran === false) {
+    statusEl.textContent = "";
+    statusEl.classList.remove("error");
+    resultsEl.innerHTML = "";
+    sourcesEl.innerHTML = "";
+    hideTooltip();
+    updateBackLink();
+    return true;
+  }
+  runSearch(state.mode, { record: false });
+  return true;
+}
+
+window.addEventListener("popstate", (ev) => {
+  if (ev.state && restore(ev.state)) return;
+  // No usable state on the entry (an old one, or one this app did not
+  // create): fall back to the address bar, which holds the same information
+  // in its shareable form.
+  if (!restore(stateFromLocation())) depth = 0;
+  updateBackLink();
+});
+
+// stateFromLocation reads the address bar, which is how a deep link, a
+// refresh, and a pasted URL all enter the app. Depth 0 because arriving by
+// URL means there is nothing of ours behind you, however you got here.
+function stateFromLocation() {
+  const params = new URLSearchParams(window.location.search);
+  const mode = params.get("mode");
+  if (!mode || !MODES[mode]) return null;
+  params.delete("mode");
+  return { mode, params: params.toString(), depth: 0, ran: true };
+}
+
+// buildRequest resolves a mode to the URL and params it should actually
+// send. Most modes are a fixed endpoint; a mode with a request() picks
+// based on what the reader filled in (see read). navigable says whether
+// prev/next applies at all - a range has no single "next verse", so the
+// nav bar is not merely empty there, it is inapplicable.
+function buildRequest(mode) {
   const params = gatherParams(mode);
+  const spec = MODES[mode];
+  if (spec.request) return spec.request(params);
+  return { url: spec.endpoint, params, navigable: mode === "interlinear" };
+}
+
+// runSearch fetches and renders. opts.record=false is used when the search
+// is itself the result of a history navigation - recording then would push
+// the entry the reader just moved off, and Back would never escape.
+async function runSearch(mode, opts) {
+  const record = !opts || opts.record !== false;
+  const req = buildRequest(mode);
+  if (record) recordState(mode, false, true);
   statusEl.textContent = "loading...";
   statusEl.classList.remove("error");
   resultsEl.innerHTML = "";
@@ -146,7 +283,7 @@ async function runSearch(mode) {
   hideTooltip();
 
   try {
-    const res = await fetch(`${MODES[mode].endpoint}?${params.toString()}`);
+    const res = await fetch(`${req.url}?${req.params.toString()}`);
     const body = await res.json();
     if (!res.ok) {
       // An over-cap refusal is not a failure, it is the engine keeping its
@@ -163,7 +300,7 @@ async function runSearch(mode) {
       return;
     }
     statusEl.textContent = "";
-    render(mode, body);
+    render(mode, body, req);
   } catch (err) {
     statusEl.textContent = String(err);
     statusEl.classList.add("error");
@@ -173,12 +310,10 @@ async function runSearch(mode) {
 // crossLinkTo jumps to another mode with specific field values pre-filled
 // (e.g. a lemma cell -> concord mode, query=that lemma) and runs the
 // search immediately - the whole point is landing on the answer, not a
-// pre-filled form waiting for another click. Pushes the CURRENT mode/params
-// onto historyStack first, so "back" can undo the jump.
+// pre-filled form waiting for another click. runSearch records the new
+// state, so the browser's Back undoes the jump - there is no separate
+// stack to keep in step.
 function crossLinkTo(mode, fieldValues) {
-  historyStack.push({ mode: modeSelect.value, params: gatherParams(modeSelect.value) });
-  updateBackLink();
-
   modeSelect.value = mode;
   showFieldsFor(mode);
   syncPills(mode);
@@ -188,16 +323,12 @@ function crossLinkTo(mode, fieldValues) {
   runSearch(mode);
 }
 
+// The visible affordance and the browser button are now the same action,
+// so a reader cannot get two different results depending on which they
+// reach for.
 backLinkEl.addEventListener("click", (ev) => {
   ev.preventDefault();
-  const prev = historyStack.pop();
-  if (!prev) return;
-  updateBackLink();
-  modeSelect.value = prev.mode;
-  showFieldsFor(prev.mode);
-  syncPills(prev.mode);
-  applyParams(prev.mode, prev.params);
-  runSearch(prev.mode);
+  window.history.back();
 });
 
 function showFieldsFor(mode) {
@@ -237,15 +368,91 @@ modeSelect.addEventListener("change", () => {
   showFieldsFor(modeSelect.value);
   syncPills(modeSelect.value);
 });
-showFieldsFor(modeSelect.value);
-syncPills(modeSelect.value);
+
+// --- first paint ---------------------------------------------------------
+//
+// A deep link, a refresh and a pasted URL all arrive the same way: as query
+// params. If they name a mode, adopt them and run; otherwise leave the T49
+// defaults sitting in an unsubmitted form.
+//
+// Either way the entry is REPLACED rather than pushed, so the reader's
+// first Back leaves the app (to the landing page they came from) instead
+// of stepping onto a duplicate of where they already are.
+const initial = stateFromLocation();
+if (initial) {
+  // A deep link, a refresh, or a pasted URL: adopt it and run it.
+  //
+  // Deferred to after the document finishes parsing rather than fired
+  // inline. A fetch issued mid-parse is fragile - observed hanging in a
+  // real browser while the identical request one tick later returned
+  // immediately - and there is nothing to gain from racing the parser for
+  // a request whose result renders into elements further down the page.
+  window.history.replaceState(initial, "", window.location.href);
+  window.addEventListener("DOMContentLoaded", () => restore(initial));
+} else {
+  // A cold arrival. Record the pristine form so Back from the first search
+  // returns here rather than to a stateless entry.
+  showFieldsFor(modeSelect.value);
+  syncPills(modeSelect.value);
+  recordState(modeSelect.value, true, false);
+}
 
 document.getElementById("search").addEventListener("submit", (ev) => {
   ev.preventDefault();
   runSearch(modeSelect.value);
 });
 
-function render(mode, body) {
+// --- verse-by-verse navigation (T50) -------------------------------------
+//
+// The engine reports the neighbouring references on the response, so this
+// does no arithmetic: it renders whatever came back. An absent prev_ref or
+// next_ref means there is genuinely nothing there - the end of the spine,
+// or the edge of what this corpus carries - and the button says so rather
+// than disappearing, because a control that vanishes leaves a reader
+// wondering whether it failed.
+function renderNav(mode, body) {
+  // No early return when both neighbours are absent. That case is real -
+  // a corpus with one word-bearing verse is genuinely both its own start
+  // and its own end - and hiding the bar there would be the one moment a
+  // reader most needs to be told why they cannot move.
+  //
+  // Read the corpus only in modes that actually use it: the <select> keeps
+  // a value while hidden, so asking unconditionally made Verse mode claim
+  // "start of the corpus in TAGNT" for a KJV lookup.
+  const corpus = MODES[mode].fields.includes("corpus") ? fieldValue(mode, "corpus") : "";
+  const label = (r) => `${r.book} ${r.chapter}:${r.verse}`;
+  const go = (r) => {
+    setFieldValue("book", r.book);
+    setFieldValue("chapter", String(r.chapter));
+    setFieldValue("verse", String(r.verse));
+    runSearch(mode);
+  };
+
+  const button = (r, back, atEndText) => {
+    if (!r) {
+      // Stated, not hidden. In Word mode the reason is the corpus, which
+      // is a fact worth naming - TAGNT ending at Revelation is not a bug.
+      const why = corpus ? `${atEndText} in ${corpus}` : atEndText;
+      return el("span", { class: "nav-end", text: why });
+    }
+    const b = el("button", {
+      type: "button",
+      class: "btn-secondary nav-btn",
+      text: back ? `‹ ${label(r)}` : `${label(r)} ›`,
+    });
+    b.addEventListener("click", () => go(r));
+    return b;
+  };
+
+  resultsEl.appendChild(
+    el("nav", { class: "vnav", "aria-label": "verse navigation" }, [
+      button(body.prev_ref, true, "start of the corpus"),
+      button(body.next_ref, false, "end of the corpus"),
+    ])
+  );
+}
+
+function render(mode, body, req) {
   if (mode === "define") {
     renderEntry(body);
     return;
@@ -253,11 +460,16 @@ function render(mode, body) {
   if (mode === "interlinear") {
     renderSummary(mode, (body.words || []).length, body);
     renderWords(body.words || []);
+    renderNav(mode, body);
     renderSources(body.sources || {});
     return;
   }
   renderSummary(mode, (body.citations || []).length, body);
   renderCitations(body.citations || [], body.sources || {});
+  // Nav is gated on applicability, not on whether neighbours came back:
+  // a range has no single "next verse", so the bar is absent rather
+  // than showing two edge messages.
+  if (req && req.navigable) renderNav(mode, body);
   renderSources(body.sources || {});
 }
 
@@ -269,7 +481,7 @@ function render(mode, body) {
 function renderSummary(mode, n, body) {
   const rows = body.citations || body.words || [];
   const flagged = rows.filter((r) => r.confidence && r.confidence !== "High").length;
-  const noun = mode === "interlinear" ? "words" : mode === "verse" || mode === "passage" ? "citations" : "matches";
+  const noun = mode === "interlinear" ? "words" : mode === "read" ? "citations" : "matches";
 
   const bar = el("div", { class: "result-bar" }, [
     el("div", { class: "result-what", text: describeQuery(mode) }),
@@ -280,6 +492,13 @@ function renderSummary(mode, n, body) {
   bar.appendChild(badge);
   if (flagged > 0) {
     bar.appendChild(el("div", { class: "cof cof-flagged", text: `${flagged} flagged` }));
+  }
+  // Say the sort order rather than leaving a reader to infer it from the
+  // first few rows (T47 - a user asked, and at the time the honest answer
+  // was that there wasn't one). Concordance only: it is the mode that spans
+  // books, so it is the only one where the ordering is a real question.
+  if (n > 1 && mode === "concord") {
+    bar.appendChild(el("div", { class: "result-order", text: "canonical order" }));
   }
   resultsEl.appendChild(bar);
 
@@ -310,13 +529,20 @@ function describeQuery(mode) {
     let ref = v("book").toUpperCase();
     if (v("chapter")) ref += ` ${v("chapter")}`;
     if (v("verse")) ref += `:${v("verse")}`;
+    // Echo the range when there is one, so a printed or pasted result says
+    // it read MAT 1:1-1:5 rather than just MAT 1:1.
+    if (v("end_chapter") || v("end_verse")) {
+      const endCh = v("end_chapter") || v("chapter");
+      const endVs = v("end_verse") || v("verse");
+      ref += endCh && endCh !== v("chapter") ? `-${endCh}:${endVs}` : `-${endVs}`;
+    }
     parts.push(ref);
   }
   if (v("query")) parts.push(v("query"));
   if (v("phrase")) parts.push(v("phrase"));
   if (v("dstrong")) parts.push(v("dstrong"));
   parts.push(mode);
-  if (v("corpus") && mode !== "verse" && mode !== "passage") parts.push(v("corpus"));
+  if (v("corpus") && mode !== "read") parts.push(v("corpus"));
   return parts.filter(Boolean).join(" · ");
 }
 
@@ -520,6 +746,47 @@ function lemmaCell(lemma, corpus) {
   return el("td", { dir: "auto" }, [xlink(lemma, () => crossLinkTo("concord", { query: lemma, corpus, by: "lemma" }))]);
 }
 
+// attestationCell is the T48 witnesses badge: the Type code (NKO, KO, ...)
+// visible on every word row, with the manuscript list one hover or one
+// keypress away rather than filling a column nobody scans.
+//
+// Why it is visible by default at all: a word every witness carries and a
+// word that divides between the critical and Byzantine editions must be
+// distinguishable at a glance. Surfacing that divergence is the point -
+// hiding it behind a click would smooth over exactly what the corpus was
+// built to keep.
+//
+// Accessibility: the code is never the only carrier of meaning. It is
+// focusable, it has an aria-label spelling out the editions in words, and
+// nothing here is encoded in colour. Focus reveals the same tooltip hover
+// does, so it is reachable without a mouse.
+function attestationCell(attestation, manuscripts) {
+  const td = el("td", { class: "attest-cell" });
+  if (!attestation) return td;
+
+  const detail = [attestationTitle(attestation), manuscripts && `Editions: ${manuscripts}`]
+    .filter(Boolean)
+    .join(" ");
+  const badge = el("span", {
+    class: "badge attest",
+    text: attestation,
+    tabindex: "0",
+    role: "note",
+    "aria-label": detail || attestation,
+  });
+  badge.addEventListener("mouseenter", () => showStaticTooltip(badge, detail));
+  badge.addEventListener("focus", () => showStaticTooltip(badge, detail));
+  badge.addEventListener("mouseleave", hideTooltip);
+  badge.addEventListener("blur", hideTooltip);
+  // Touch has no hover and no focus-on-tap for a span: make a tap toggle it.
+  badge.addEventListener("click", () => {
+    if (tooltipEl && tooltipEl.style.display === "block") hideTooltip();
+    else showStaticTooltip(badge, detail);
+  });
+  td.appendChild(badge);
+  return td;
+}
+
 function dstrongCell(dstrong) {
   if (!dstrong) return el("td", {});
   const a = xlink(dstrong, () => {
@@ -555,7 +822,12 @@ function ensureTooltip() {
 }
 
 function hideTooltip() {
-  if (tooltipEl) tooltipEl.style.display = "none";
+  if (!tooltipEl) return;
+  tooltipEl.style.display = "none";
+  // Clear the owner marker too, or a re-hover of the same word would look
+  // like the tooltip was already showing and navigate on the first click
+  // (T51's tap-then-tap rule reads this).
+  delete tooltipEl.dataset.forWord;
 }
 
 function positionTooltip(target) {
@@ -568,6 +840,18 @@ function positionTooltip(target) {
 function cancelGlossPreview() {
   clearTimeout(hoverTimer);
   hideTooltip();
+}
+
+// showStaticTooltip puts already-known text in the same tooltip the gloss
+// preview uses - no fetch, no debounce. Reuses one surface so a reader never
+// has two different kinds of popup, and so keyboard focus reveals the same
+// thing hover does.
+function showStaticTooltip(target, text) {
+  if (!text) return;
+  const tip = ensureTooltip();
+  positionTooltip(target);
+  tip.textContent = text;
+  tip.style.display = "block";
 }
 
 function scheduleGlossPreview(target, dstrong) {
@@ -739,7 +1023,7 @@ function labelCells(row, labels) {
 
 const CITATION_LABELS = ["", "ref", "edition", "text", "lemma", "dstrong",
   "grammar", "type", "manuscripts", "confidence", ""];
-const WORD_LABELS = ["", "text", "lemma", "dstrong", "gloss", "grammar", "confidence"];
+const WORD_LABELS = ["", "text", "lemma", "dstrong", "gloss", "grammar", "witnesses", "confidence"];
 
 function renderCitations(cs, sources) {
   if (cs.length === 0) {
@@ -791,6 +1075,94 @@ function renderCitations(cs, sources) {
   resultsEl.appendChild(table);
 }
 
+// --- the verse panel's words as handles into the apparatus (T51) ---------
+//
+// Requested directly: hovering a word in the verse should say what it is,
+// and clicking it should take you to its row below. The panel used to be
+// one flat text node, so the prose and the apparatus were two unconnected
+// things a reader had to correlate by counting.
+//
+// The interaction is the same three lines on every device, because the
+// desktop and touch behaviours fall out of one rule - "if the tooltip is
+// not already showing this word, show it; otherwise navigate":
+//
+//   desktop  hover shows the tooltip, so a click navigates immediately
+//   touch    no hover, so the first tap shows it and the second navigates
+//
+// No pointer-type sniffing, no separate touch branch, and a keyboard user
+// gets the same two steps via focus then Enter.
+
+// wordSummary is what the tooltip says: enough to know what the word is
+// without leaving the verse. Built only from fields the row actually
+// carries - a word with no gloss shows no gloss rather than an empty dash.
+function wordSummary(w) {
+  const grammar = w.grammar ? w.grammar.split(" (")[0] : "";
+  return [w.lemma, w.gloss, grammar].filter(Boolean).join(" · ");
+}
+
+function verseWordNodes(words) {
+  const nodes = [];
+  words.forEach((w, i) => {
+    if (!w.text) return;
+    if (nodes.length > 0) nodes.push(document.createTextNode(" "));
+
+    const detail = wordSummary(w);
+    // role="link" not "button": this moves the reader to a place on the
+    // page, which is what a link does. The row id is the destination.
+    const span = el("span", {
+      class: "vw",
+      text: w.text,
+      tabindex: "0",
+      role: "link",
+      "aria-label": detail ? `${w.text} - ${detail}` : w.text,
+      "aria-describedby": wordRowID(i),
+    });
+
+    const showing = () => tooltipEl && tooltipEl.style.display === "block" && tooltipEl.dataset.forWord === String(i);
+    const show = () => {
+      showStaticTooltip(span, detail || w.text);
+      if (tooltipEl) tooltipEl.dataset.forWord = String(i);
+    };
+    const go = () => {
+      hideTooltip();
+      focusWordRow(i);
+    };
+
+    span.addEventListener("mouseenter", show);
+    span.addEventListener("focus", show);
+    span.addEventListener("mouseleave", hideTooltip);
+    span.addEventListener("blur", hideTooltip);
+    span.addEventListener("click", () => (showing() ? go() : show()));
+    span.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault();
+      // Focus already showed the tooltip, so the key is the second step.
+      go();
+    });
+    nodes.push(span);
+  });
+  return nodes;
+}
+
+function wordRowID(i) {
+  return `wordrow-${i}`;
+}
+
+// focusWordRow scrolls the apparatus row into view and marks it. The mark
+// is removed from any previous row first, so exactly one row is ever
+// highlighted - a trail of highlights would say "these are all relevant",
+// which is not what a reader asked.
+function focusWordRow(i) {
+  const row = document.getElementById(wordRowID(i));
+  if (!row) return;
+  for (const prev of resultsEl.querySelectorAll("tr.vw-target")) prev.classList.remove("vw-target");
+  row.classList.add("vw-target");
+  // scrollIntoView does not consult prefers-reduced-motion on its own, so
+  // ask directly rather than animating at someone who opted out.
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  row.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+}
+
 function renderWords(words) {
   if (words.length === 0) {
     resultsEl.appendChild(el("p", { text: "No results." }));
@@ -802,9 +1174,7 @@ function renderWords(words) {
   if (first && first.ref) {
     resultsEl.appendChild(
       el("div", { class: "verse-panel" }, [
-        el("div", { class: "verse-grc", dir: "auto" }, [
-          document.createTextNode(words.map((w) => w.text).filter(Boolean).join(" ")),
-        ]),
+        el("div", { class: "verse-grc", dir: "auto" }, verseWordNodes(words)),
         el("div", { class: "verse-cite" }, [
           document.createTextNode(`${first.ref.book} ${first.ref.chapter}:${first.ref.verse}`),
           document.createTextNode(first.edition ? ` · ${first.edition}` : ""),
@@ -839,25 +1209,28 @@ function renderWords(words) {
         el("th", { text: "dstrong" }),
         el("th", { text: "gloss" }),
         el("th", { text: "grammar" }),
+        el("th", { text: "witnesses" }),
         el("th", { text: "confidence" }),
       ]),
     ]),
   ]);
   const tbody = el("tbody", {}, []);
   words.forEach((w, i) => {
-    const row = el("tr", {}, [
+    // id is the destination for the verse panel's click-through (T51).
+    const row = el("tr", { id: wordRowID(i) }, [
       ordinalCell(i + 1),
       origCell(w.text, w.translit),
       lemmaCell(w.lemma, w.edition),
       dstrongCell(w.dstrong),
       el("td", { text: w.gloss || "" }),
       grammarCell(w.grammar),
+      attestationCell(w.attestation, w.manuscripts),
       el("td", {}, [confidenceBadge(w.confidence, w.caveat)]),
     ]);
     labelCells(row, WORD_LABELS);
     tbody.appendChild(row);
     if (w.caveat) {
-      const cav = el("tr", {}, [el("td", { colspan: "7", class: "caveat", text: w.caveat })]);
+      const cav = el("tr", {}, [el("td", { colspan: String(WORD_LABELS.length), class: "caveat", text: w.caveat })]);
       tbody.appendChild(cav);
     }
   });

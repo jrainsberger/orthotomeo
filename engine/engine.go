@@ -17,6 +17,7 @@ import (
 	"github.com/jrainsberger/orthotomeo/concord"
 	"github.com/jrainsberger/orthotomeo/interlinear"
 	"github.com/jrainsberger/orthotomeo/lexicon"
+	"github.com/jrainsberger/orthotomeo/neighbour"
 	"github.com/jrainsberger/orthotomeo/parse"
 	"github.com/jrainsberger/orthotomeo/retriever"
 	"github.com/jrainsberger/orthotomeo/store"
@@ -195,6 +196,36 @@ func (e *Engine) GetVerse(ref retriever.Ref, editions []string) ([]retriever.Cit
 	return retriever.GetVerse(e.db, ref, editions)
 }
 
+// Neighbours reports the references immediately before and after ref, for
+// callers offering verse-by-verse navigation (T50). Adjacency is a fact
+// about the corpus - chapter lengths vary and books end - so it is answered
+// here once rather than recomputed by every transport.
+//
+// corpus scopes the walk. Empty means the canonical spine, which is what a
+// verse-text reader wants. A word corpus means "the next reference this
+// corpus actually carries words for", so a caller stepping through TAGNT is
+// never handed a reference that would render empty.
+//
+// A nil Ref means there is no neighbour in that direction - the end of the
+// spine, or the edge of the corpus's coverage. That is an answer, not a
+// failure. An address not on the spine at all is an error, because reporting
+// nil both ways would describe it as a one-verse corpus.
+func (e *Engine) Neighbours(ref retriever.Ref, corpus string) (prev, next *retriever.Ref, err error) {
+	walk := func(dir neighbour.Direction) (*retriever.Ref, error) {
+		if corpus == "" {
+			return neighbour.Canonical(e.db, ref, dir)
+		}
+		return neighbour.InCorpus(e.db, ref, dir, corpus)
+	}
+	if prev, err = walk(neighbour.Prev); err != nil {
+		return nil, nil, err
+	}
+	if next, err = walk(neighbour.Next); err != nil {
+		return nil, nil, err
+	}
+	return prev, next, nil
+}
+
 // GetPassage returns GetVerse's result for every canonical verse in rr, in
 // order, verse boundaries preserved.
 func (e *Engine) GetPassage(rr retriever.RefRange, editions []string) ([]retriever.Citation, error) {
@@ -250,18 +281,23 @@ func (e *Engine) MaxResults() int { return e.maxResults }
 // an unbounded (local) Engine pays nothing for it. Count itself is never
 // bounded - it reads numbers, not Citations, so it stays the way a caller
 // finds out how big a refused query actually is.
+//
+// It asks concord for the total alone (CountTotal), not the full Tally.
+// The per-book breakdown Count also computes is a second aggregation over
+// the whole corpus, and this function reads nothing but Total - so building
+// the map here was paying for a whole extra pass to throw the result away.
 func (e *Engine) checkResultLimit(op, query, corpus, by string) error {
 	if e.maxResults <= 0 {
 		return nil
 	}
-	tally, err := concord.Count(e.db, query, corpus, by)
+	total, err := concord.CountTotal(e.db, query, corpus, by)
 	if err != nil {
 		return err
 	}
-	if tally.Total <= e.maxResults {
+	if total <= e.maxResults {
 		return nil
 	}
-	return &ResultTooLargeError{Op: op, Matched: tally.Total, Limit: e.maxResults}
+	return &ResultTooLargeError{Op: op, Matched: total, Limit: e.maxResults}
 }
 
 // --- T17: parse / lemmatize ---

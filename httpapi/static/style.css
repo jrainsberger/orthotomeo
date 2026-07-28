@@ -219,6 +219,28 @@ td .xlink:hover { text-decoration: none; border-bottom-style: solid; }
 .badge.high { color: var(--ok-fg); background: var(--ok-bg); }
 .badge.flagged { color: var(--med-fg); background: var(--med-bg); }
 
+/* The witnesses badge (T48): which editions carry this word, as the Type
+   code, with the manuscript list on hover or focus. Deliberately the
+   quietest badge on the row - it is present on nearly every word, so it
+   reports rather than warns, and a reader notices when the letters change
+   rather than being alerted on each one.
+
+   Monospace because the letters are a code to be compared down the column,
+   not a word to be read. Dotted underline signals "there is more here"
+   without colour carrying the meaning. */
+.badge.attest {
+  font: 600 0.66rem var(--mono);
+  letter-spacing: 0.06em;
+  color: var(--muted); background: var(--panel);
+  border: 1px solid var(--rule);
+  border-bottom-style: dotted;
+  cursor: help;
+}
+.badge.attest:hover, .badge.attest:focus-visible { color: var(--ink); border-color: var(--muted); }
+/* A focusable span must show focus, or the keyboard path is invisible. */
+.badge.attest:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.attest-cell { white-space: nowrap; }
+
 /* A caveat is the engine declining to assert something. Full row, reads as
    a note rather than an error - the flag is the feature. */
 td.caveat {
@@ -369,6 +391,10 @@ td.caveat {
   #results td, #results th { padding: 6px 8px; border-color: #999; }
   td.caveat { border-left-color: #000; }
   .badge.flagged { border: 1px solid #000; }
+  /* On paper the tooltip is unreachable, so the code has to stand alone -
+     it still identifies the witness group, which is what a printed
+     apparatus needs. */
+  .badge.attest { border: 1px solid #666; color: #000; }
   tr { page-break-inside: avoid; }
   #sources { border-top: 2px solid #000; page-break-inside: avoid; }
 }
@@ -383,6 +409,20 @@ td.caveat {
   box-shadow: 0 1px 3px rgba(42, 36, 32, 0.06);
 }
 .verse-grc { font-size: 1.3rem; line-height: 1.8; color: var(--ink); }
+/* Each word in the verse is a handle into its row below (T51). Left
+   unstyled at rest on purpose - the panel is for reading, and a verse
+   underlined word by word stops being prose. The affordance appears on
+   approach. */
+.vw { cursor: pointer; border-radius: 3px; padding: 0 1px; }
+.vw:hover { background: var(--med-bg); }
+.vw:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+/* The row a reader was just sent to. Fades rather than latching, so the
+   apparatus does not accumulate a trail of "important" rows. */
+tr.vw-target > td { background: var(--med-bg); animation: vw-settle 1.6s ease-out; }
+@keyframes vw-settle { from { background: #f3e3bd; } to { background: var(--med-bg); } }
+@media (prefers-reduced-motion: reduce) {
+  tr.vw-target > td { animation: none; }
+}
 .verse-cite {
   margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule-lt);
   font: 500 0.78rem var(--mono); color: var(--faint);
@@ -432,6 +472,9 @@ a.btn-concord:hover { color: var(--paper); text-decoration: none; opacity: 0.92;
 }
 .cof-empty { color: var(--muted); background: var(--panel); border: 1px solid var(--rule); }
 .cof-flagged { color: var(--med-fg); background: var(--med-bg); }
+/* States the concordance sort order (T47). Quieter than the .cof badges -
+   it is an answer to a question, not a claim the engine is making. */
+.result-order { font-size: 0.72rem; color: var(--faint); white-space: nowrap; }
 
 /* ---- over-cap: the refusal, shown as the engine keeping its promise ---- */
 .overcap {
@@ -458,6 +501,19 @@ a.btn-concord:hover { color: var(--paper); text-decoration: none; opacity: 0.92;
 .bb-more { font-size: 0.78rem; color: var(--med-fg); margin-top: 8px; }
 
 .cof-refused { color: var(--rust); background: #f6e4dd; border: 1px solid #e2b7a8; }
+
+/* ---- verse navigation (T50) ----
+   Reading controls, so they sit under the result and stay quiet. The
+   at-the-edge state is text rather than a disabled button: a greyed button
+   invites a click that does nothing, while a sentence says why there is
+   nothing there. */
+.vnav {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; flex-wrap: wrap; margin: 18px 0 4px;
+}
+.nav-btn { font-variant-numeric: tabular-nums; }
+.nav-end { font-size: 0.78rem; color: var(--faint); font-style: italic; }
+@media print { .vnav { display: none; } }
 
 /* ---- confidence legend ---- */
 .legend {

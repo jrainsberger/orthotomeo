@@ -107,9 +107,20 @@ func (s *Server) APIHandler() http.Handler {
 // one transport's shape knows this one too. Sources is T31's per-edition
 // provenance map (file/license/attribution/T36 homepage_url), added once
 // per distinct edition actually present.
+
+// nav carries the neighbouring references for verse-by-verse reading (T50).
+// Both fields are omitted when there is no neighbour in that direction -
+// the end of the canonical spine, or the edge of what the requested corpus
+// carries. Absent means absent: a client tests presence, not a sentinel.
+type nav struct {
+	Prev *retriever.Ref `json:"prev_ref,omitempty"`
+	Next *retriever.Ref `json:"next_ref,omitempty"`
+}
+
 type citationsResponse struct {
 	Citations []retriever.Citation            `json:"citations"`
 	Sources   map[string]retriever.SourceInfo `json:"sources,omitempty"`
+	nav
 	// Engine is which build produced this result - see mcpserver's
 	// citationsResult for why it is carried once per response rather than
 	// per Citation, and why a package constant is authoritative for both the
@@ -130,7 +141,8 @@ type countResponse struct {
 type interlinearResponse struct {
 	Words   []interlinear.Word              `json:"words"`
 	Sources map[string]retriever.SourceInfo `json:"sources,omitempty"`
-	Engine  string                          `json:"engine"`
+	nav
+	Engine string `json:"engine"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

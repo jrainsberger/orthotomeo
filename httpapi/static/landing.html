@@ -119,6 +119,14 @@
                             "@type": "Answer",
                             "text": "Yes. The engine is MIT licensed and the source is on GitHub, with command-line and desktop builds besides the web tool. The corpus editions keep their own licences, which are listed below."
                       }
+                },
+                {
+                      "@type": "Question",
+                      "name": "Why isn't the ESV, NIV or NASB here?",
+                      "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Licensing. Those translations are under copyright and can't be redistributed as a database, which is what this engine is - every verse stored locally, queryable, and served with its source file and locator. An API that permits a few verses at a time can't support a complete-or-fail concordance. If you want a modern, readable translation, the Berean Standard Bible is here and is a good one: it was placed in the public domain in 2023 and is translated from the critical text."
+                      }
                 }
           ]
     }
@@ -414,12 +422,18 @@
         <p>Yes. The engine is MIT licensed and the source is on GitHub, with command-line and desktop builds besides the web tool. The corpus editions keep their own licences, which are listed below.</p>
       </div>
 
+      <div class="faq-item">
+        <h3>Why isn't the ESV, NIV or NASB here?</h3>
+        <p>Licensing. Those translations are under copyright and can't be redistributed as a database, which is what this engine is - every verse stored locally, queryable, and served with its source file and locator. An API that permits a few verses at a time can't support a complete-or-fail concordance. If you want a modern, readable translation, the Berean Standard Bible is here and is a good one: it was placed in the public domain in 2023 and is translated from the critical text.</p>
+      </div>
+
     </div>
   </section>
 
   <!-- corpus -->
   <section id="corpus" class="tint">
     <h2 class="eyebrow">The corpus</h2>
+    <p class="corpus-note">Every edition here is public domain or openly licensed, and that is a requirement rather than a preference: this engine stores the whole text locally and serves it back with its source file and locator, which a copyrighted translation's licence does not permit. It is why some familiar modern translations are absent, and why the Berean Standard Bible - public domain since 2023 - is the modern English edition on the list.</p>
     <div class="corpus-list">
       <div class="corpus-row"><span>TAGNT - Translators Amalgamated Greek New Testament</span><span class="lic">CC BY 4.0 &middot; STEPBible / Tyndale House</span></div>
       <div class="corpus-row"><span>TAHOT - Translators Amalgamated Hebrew Old Testament</span><span class="lic">CC BY 4.0 &middot; STEPBible / Tyndale House</span></div>

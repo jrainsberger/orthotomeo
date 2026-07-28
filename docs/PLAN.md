@@ -2651,6 +2651,531 @@ that wakes the container.
 
 ---
 
+### T46 - extrabiblical Koine corpus  `V2` `DESIGN`
+
+**Provenance: one user, one week.** A minister researching specific words tried
+the tool and asked for it. That is a real use case from a real reader, not a
+survey - it is a strong signal about *a* need and weak evidence about how many
+people share it. Do not build on it yet. If a second and third request arrive
+independently, that changes.
+
+**What they asked for.** Occurrences of a word in extrabiblical sources across
+both low and high Koine, to see the breadth of how it is used. Their reasoning:
+it fixes the word within the range of language applicable to the New Testament.
+
+**The formulation that makes this safe, and belongs in the tool description:**
+
+> Extrabiblical Koine is evidence about the LANGUAGE, not about the TEXT.
+
+It establishes the possibility space - what a word could carry in that period
+and register. It cannot say which possibility a given passage takes; that stays
+fixed by scripture's own unambiguous cases, which is where the consistency
+axiom does its work. Breadth of usage is the concordance method extended to the
+language. It never becomes a vote on a verse.
+
+Without that line stated somewhere an assistant will read, this corpus is a
+drift vector: it is a well-stocked supply of "the word can mean X", which is
+the exact move the causal-eis precedent exists to refuse.
+
+**Leaning (not decided):**
+
+- **Separate DB, separate tool calls, results never merged in one response.** A
+  corpus_tier column in the existing DB puts every future query one forgotten
+  WHERE clause away from letting Josephus fix a New Testament word. Separate
+  artifacts make it impossible rather than discouraged, which is how the rest
+  of this engine handles the same class of risk.
+- Licensing may force it anyway: CC BY papyri and a CC BY-SA transcription
+  cannot ship in one artifact under the current licence. The non-shippable,
+  user-fetched pattern already exists for the NC Rahlfs LXX.
+- The schema wants to differ regardless. No canonical spine here - addressing
+  is work plus section (`Ant. 18.63`, `P.Oxy. 1.29`, `Ign. Eph. 7.2`), with no
+  versification, no alignment, and no confidence-from-alignment.
+
+**Register is a first-class axis, not metadata.** Bracketing the NT's own range
+is the point of the request, and the NT spans that range itself (Mark sits near
+documentary Greek; Hebrews and Luke-Acts much higher). Store the **source
+type** - documentary papyrus, private letter, contract, inscription,
+historiography, philosophical prose - which is a fact about the source. Let
+"low/high" be a grouping the caller selects rather than a score the data
+asserts. Same discipline as reporting attestation without arguing the variant.
+
+Three natural tiers: documentary (papyri, ostraca), NT-adjacent (Apostolic
+Fathers, which sit exactly where the NT does), literary (Josephus, Philo,
+Polybius, Plutarch).
+
+**Dating.** Store `earliest`/`latest` plus the basis, never a scalar year -
+ancient dating is uncertain, contested and sometimes composite, and a year
+column manufactures precision the sources do not have. Return the range with
+every hit. Query semantics need deciding and change results materially: does a
+text dated 50-150 match a window of 1-100 by overlap or by containment?
+Overlap is the better default, stated in the response. Prefer absolute
+from/to over "within N years of the New Testament", because that anchor is
+itself contested.
+
+**The hard problem: lemmatization, and it threatens complete-or-fail directly.**
+The biblical corpus is professionally lemma-tagged. Most extrabiblical Greek is
+not, or carries automatic morphological analysis with several candidate parses
+per token. "Every occurrence of this lemma" is not honestly promisable over a
+corpus whose lemmatization had to be inferred.
+
+This is already solved once, correctly: Swete is surface-only, and a lemma
+search against it returns zero rather than a guess. Apply that precedent -
+lemma-tagged vs surface-only is a per-source property, completeness is claimed
+per-source rather than per-query, and any search spanning both must say which
+portion it could answer completely.
+
+**Consequence worth catching before building.** The words that most need
+extrabiblical evidence are the rare ones - a NT hapax like orthotomeo is
+exactly where a reader reaches for this. But exact-lemma search over a partly
+untagged corpus is *most* likely to return zero precisely there. So the feature
+may not pay off without root/cognate search (orthotomeo, orthotomia, the temno
+compounds), which is a different query than anything the engine does today.
+
+**Open questions:**
+
+1. Did "similar occurrences" mean the same lemma, or the same word family? If
+   the family, cognate search is on the critical path, not a nice-to-have.
+2. Does the web UI expose this at all, or MCP only?
+3. Two DBs means two version stamps. What happens when they disagree?
+
+**Candidate sources, public domain by age (the TEXT - verify the transcription
+separately, which is the recurring trap):**
+
+| Source | Edition | Tier |
+|---|---|---|
+| Apostolic Fathers | Lightfoot 1889-91, Lake 1912-13 | NT-adjacent |
+| Documentary papyri | Duke Databank / papyri.info; Oxyrhynchus vols | documentary |
+| Josephus | Niese 1885-95 | literary |
+| Philo | Cohn-Wendland 1896-1915 | literary |
+| NT apocrypha | Tischendorf 1876; Lipsius-Bonnet 1891-1903 | NT-adjacent |
+| Epictetus | Schenkl | mid |
+| Polybius, Plutarch, Diodorus | various C19 | literary |
+| Moulton & Milligan | 1914-29 | lexicon of papyri usage |
+
+**Licence caution, restated because it catches people every time:** the text
+being public domain by age says nothing about the digital transcription.
+Perseus and Open Greek and Latin are CC BY-SA, which is the same wall that
+parked T43. The question is never "is the text PD" but "whose keystrokes am I
+copying".
+
+---
+
+# Phase 8 - user feedback, first cohort (filed 2026-07-25)
+
+*Provenance: a batch of requests from real users in the week after the public
+launch. Triaged against the live service and the code before filing; each
+ticket records what was verified rather than what was reported. Execute in
+number order - T47 is a correctness bug and everything else is additive.*
+
+### T47 - concordance sort order is missing its primary key  `DONE`
+
+**This is a bug, not a feature request.** A user asked what the sort order of
+search results was. The honest answer is that there is not one.
+
+`concord.wordsMatching` (`concord/concord.go`, the `ORDER BY` on the
+`wordsMatching` query) sorts `v.chapter, v.verse, w.word_no`. It selects
+`v.book_id` and never orders by it. Across a multi-book result every book's
+chapter 1 verse 1 collates together, then every book's 1:2, and so on.
+
+Verified against the live service 2026-07-25, `lemma=logos` in TAGNT (332 hits):
+
+```
+Act.1.1  Jhn.1.1  Jhn.1.1  Jhn.1.1  1Jn.1.1  Rev.1.2  Luk.1.2  Tit.1.3  Rev.1.3  Luk.1.4
+```
+
+**Fix:** join `books` and order by canonical book order first. Do NOT sort on
+`v.book_id` directly - that assumes insertion order equals canonical order,
+which is true today and is an implicit dependency the schema does not state.
+
+**Acceptance:**
+- A concordance result spanning several books returns in canonical order,
+  then chapter, verse, word number.
+- Regression test asserting exactly that over a multi-book fixture. This is
+  the class of thing that regresses silently, so the test is the deliverable
+  as much as the fix.
+- `/docs` states the sort order; the results header in the web UI says
+  "canonical order" so the question does not need asking again.
+
+**Note:** `countMatches` and the by-book count breakdown are unaffected (they
+aggregate, they do not order). Only the citation list is wrong.
+
+---
+
+### T48 - collapse Attestation into a single Word mode (web UI only)  `DONE`
+
+Two users independently reported that Attestation shows nothing the other
+modes do not. **Confirmed against the live API** for the same word
+(`Jhn 1:1 #5`):
+
+| Field | `/attest` | `/parse` | `/interlinear` |
+|---|---|---|---|
+| text, translit, lemma, dstrong | yes | yes | yes |
+| attestation, manuscripts | yes | yes | **no** |
+| grammar | **no** | yes | yes |
+| gloss | **no** | **no** | yes |
+
+`/attest` is a **strict subset of `/parse`**. As a distinct UI mode it earns
+nothing. Parse and Interlinear differ by exactly two fields in each direction.
+
+**Do:** replace the `attest`, `parse` and `interlinear` pills with one **Word**
+mode rendering the union of all four columns. Seven pills become five.
+
+**Do NOT touch the HTTP or MCP surface.** `/attest` is published in the API
+reference and is one of the twelve MCP tools; an agent that needs attestation
+alone should not have to pull grammar and gloss it will discard. UI redundancy
+and API redundancy are different problems and only the first one is real here.
+This is invariant-adjacent: published fields get removed when they are *wrong*,
+not when they are merely unused.
+
+**DECIDED 2026-07-25 (Justin): drawer, with the attestation code inline as a
+compact badge.** The full `manuscripts` string
+(`NA28+NA27+Tyn+SBL+WH+Treg+TR+Byz`) goes in the existing per-row provenance
+drawer; the `attestation` code itself (`NKO`) renders inline as a small badge
+next to the word.
+
+Rationale: the code is the part a reader scans - it is the signal that this
+word's witnesses differ at all - while the expanded manuscript list is
+reference material consulted once, not read continuously. Putting the badge
+inline keeps divergence *visible by default* (surfacing divergence rather than
+smoothing it is invariant #4's spirit) without the default view becoming a wall
+of sigla. A word with unanimous attestation and a word that splits between
+critical and Byzantine editions must be distinguishable at a glance, and the
+badge is what does that.
+
+**Badge requirements:** the code must not be the only carrier of meaning -
+give it a `title`/accessible name expanding to the manuscript list, and do not
+encode anything in colour alone. Render through `textContent` (see T51).
+
+**Acceptance:** one Word mode; every field from all three endpoints reachable;
+`attestation` code visible inline, `manuscripts` in the drawer; badge has an
+accessible expansion and is not colour-only; `/attest`, `/parse`,
+`/interlinear` unchanged and their tests still green; MCP tool descriptions
+unchanged.
+
+---
+
+### T49 - form defaults so the tool demonstrates itself  `DONE`
+
+`MAT` is currently a *placeholder* on the book field, not a value, and the
+number inputs are empty. A first-time visitor who presses Search gets an error
+message as their first experience of the engine.
+
+**Do:** default book to `MAT` and every number input (chapter, verse, start/end
+chapter, start/end verse) to `1`. Arriving and pressing Search returns
+Matthew 1:1 in the KJV.
+
+Trivial, and the highest ratio of first-impression improvement to effort in
+this phase.
+
+**Acceptance:** a fresh page load with no interaction submits successfully in
+every mode that takes a reference.
+
+---
+
+### T50 - Prev/Next navigation on Verse and Word modes  `DONE`
+
+Requested for reading continuity: stepping through verses currently means
+retyping the reference.
+
+**The blocker is that the client cannot compute "next".** It has no chapter
+lengths, so it cannot tell that Matthew 1 ends at verse 25.
+
+**DECIDED 2026-07-25 (Justin): the engine returns the neighbours.** Two
+earlier approaches were considered and rejected; both rejections are the
+reasoning, so they are kept.
+
+**Rejected 1 - extend `/books` with per-chapter verse counts** (the
+original spec). `/books` is deliberately *not* a database read.
+`handleBooks` serves `books.Registry()`, decoding the same checked-in
+`books.json` every loader treats as ground truth, marshalled once via
+`sync.OnceValues` and compiled into the binary. That is exactly what makes
+the autocomplete incapable of drifting from the canonical list. Verse
+counts live in the `verses` spine in the DB, so folding them in would turn
+a compiled-in constant into a corpus query and give the guarantee away.
+
+**Rejected 2 - a separate `/chapters` counts endpoint.** Keeps `/books`
+intact, but makes the browser reimplement canonical adjacency from raw
+numbers, and every other consumer (CLI, MCP client) would have to
+reimplement it too - each getting the book-boundary case slightly
+differently. It also cannot answer the corpus-coverage question at all:
+counts describe the canonical spine, not whether TAGNT has anything at a
+given address, so the clamp would still need a hardcoded corpus->section
+map in JS. That is inference of the kind this codebase avoids everywhere
+else.
+
+**The approach: `prev_ref` and `next_ref` on the response.** `/verse` and
+`/interlinear` report the neighbouring references alongside the result.
+The client renders buttons from what came back and performs no arithmetic.
+
+Why this is the right shape:
+
+- **Adjacency is a fact about the corpus, not client arithmetic.** "What
+  follows Matthew 1:25" is the engine's question to answer, and answering
+  it once server-side means every transport gets it right.
+- **It solves the coverage clamp instead of deferring it.** The engine
+  knows the spine *and* which corpus carries words where. Absent
+  `next_ref` means there is no next, and the response can name the reason
+  ("TAGNT ends at Revelation 22:21"). No corpus->section map anywhere.
+- **It costs nothing per request** - the neighbour is derivable from data
+  the handler already holds.
+- **MCP clients gain verse navigation for free**, which they currently have
+  no way to do.
+
+Accepted trade-off: unlike a counts blob this cannot be cached once, and
+prev/next can only appear *after* a result rather than being computable up
+front. Neither matters here - you navigate from a result you are already
+looking at.
+
+**Scope notes.**
+
+- Neighbour lookup is scoped by what the request was for: `/verse` walks
+  the canonical spine; `/interlinear` walks the spine but skips to the
+  next reference the requested corpus actually carries words for, so Next
+  never lands on an empty result.
+- Absent neighbour must be *absent*, not a null-ish sentinel that the
+  client has to distinguish from "not computed". Same discipline as an
+  absent alignment row meaning something.
+- `/passage` is out of scope for now: the natural step is "the next range
+  of the same length", which is a different question and worth its own
+  decision.
+
+**Acceptance:** prev/next on Verse and Word modes; correct roll across
+chapter and book boundaries in canonical order; no next at Revelation
+22:21 canonically and at the corpus's own last verse in Word mode, with a
+stated reason; keyboard accessible; tests covering both boundary cases and
+a book-boundary roll.
+
+**DESIGN - the corpus-coverage question.** Verse and Passage run over the
+canonical spine and can roll across chapter and book boundaries freely. **Word
+mode is corpus-scoped**: TAGNT stops at Revelation 22:21, TAHOT at Malachi 4:6.
+Next must clamp at the corpus's coverage rather than stepping into an empty
+result - and the clamp should say why, not just disable silently. Same
+principle as the recension refusal: name the boundary rather than hide it.
+
+**Acceptance:** prev/next on Verse, Passage and Word; correct roll across
+chapter and book boundaries in canonical order; clamped with a stated reason at
+corpus edges; keyboard accessible.
+
+---
+
+### T51 - hover and click on original-language words  `DONE`
+
+Requested: hovering a Greek word should show its lemma; clicking should jump to
+that word's entry in the listing below.
+
+**Do:** hover or focus reveals lemma, gloss and parse. Click or tap scrolls to
+the corresponding entry and marks it.
+
+**Three constraints that are cheaper to design in than to retrofit:**
+
+1. **Touch has no hover.** First tap reveals the card, second tap navigates.
+   Without this the feature does not exist on phones, and the mobile menu work
+   from the launch says mobile is a real audience here.
+2. **Keyboard.** The words must be focusable with a visible focus ring, or this
+   is a keyboard-inaccessible feature in a research tool. The launch already
+   did an accessibility pass; do not regress it.
+3. **Render through `textContent`.** `app.js` already renders lexicon markup
+   through `innerHTML`, and the CSP was deliberately widened without
+   `unsafe-inline` partly because of that. Tooltip content is corpus-derived
+   and must not become a second `innerHTML` site.
+
+**Acceptance:** hover, focus and tap all reveal the same data; click navigates
+and highlights; no new `innerHTML` call sites; CSP unchanged.
+
+---
+
+### T52 - "why these editions" note (the ESV answer)  `DONE`
+
+Users are asking for the ESV. **Decided 2026-07-25 (Justin): no.**
+
+The ESV is licensed by Crossway. The text cannot be redistributed in a
+database; their API is per-application, prohibits storing the full text, and
+caps how much of a book may be served. Every source in `sources.json` carries a
+`shippable` flag for exactly this reason and the corpus is public domain or
+CC BY throughout. This is the same wall that parked T43 (CC BY-SA) and the
+non-shippable user-fetch pattern for the NC Rahlfs LXX, and the ESV is a
+clearer no than either.
+
+**The useful answer:** people asking for the ESV are asking for *something
+modern and readable*, not for Crossway specifically. **BSB is that**, it is
+public domain since 2023-04-30, and it is already loaded.
+
+**Do:** a short "why these editions" section on the landing page or `/docs`
+stating the licensing constraint as a design position, and naming BSB as the
+modern option. Converts a recurring support question into a stated principle.
+
+**Acceptance:** the note exists and is linked from somewhere a user asking this
+question would land.
+
+---
+
+### T55 - a failed build leaves the DB claiming a version it does not have  `NEXT`
+
+**Found 2026-07-25 while bumping to 0.3.0 for deploy. This defeats the
+version-skew guard, which is the mechanism added the same day to make
+build skew a startup error rather than a subtly wrong citation.**
+
+**Observed.** `cmd/build` was pointed at an existing `data/orthotomeo.db`
+with `version.Version` newly bumped to 0.3.0. It stamped `build_info`,
+then failed on the first source insert (`UNIQUE constraint failed:
+sources.code`) and exited non-zero. The DB was left holding **Jul 24's
+0.2.0 data under a 0.3.0 stamp**, and `engine.Open` accepted it happily -
+binary said 0.3.0, DB said 0.3.0, check passed.
+
+Confirmed directly: `SELECT engine_version, built_at FROM build_info`
+returned `('0.3.0', '2026-07-26T01:33:32Z')` on a DB whose contents were
+built the previous day, and a server started against it reported
+`"engine": "0.3.0"` on every citation.
+
+**Why it matters more than an inconvenience.** The stamp is the claim
+that a citation is re-derivable. A partial build makes that claim false
+while satisfying every check designed to detect exactly this. The
+failure mode is silent and survives a restart - the operator sees a
+failed build, fixes the input, reruns, and has no reason to suspect the
+artifact from the failed attempt is now mislabelled rather than merely
+incomplete.
+
+**Root cause:** build info is written *before* the data it describes, and
+nothing marks the artifact as in-progress.
+
+**Candidate fixes (pick one, do not do all three):**
+
+1. **Stamp last.** Write `build_info` as the final step of a successful
+   build. A failed build then leaves no stamp at all, and `engine.Open`'s
+   existing "cannot read build info" path already refuses that.
+2. **Build to a temp path and rename on success.** Makes a partial
+   artifact unreachable rather than merely unstamped, and matches
+   invariant #1 (the DB is a regenerable build artifact).
+3. **An explicit in-progress flag** cleared on success. Weakest - it adds
+   state rather than removing the window.
+
+Leaning 1 + 2 together is tempting but 2 alone subsumes 1's benefit; 1
+alone is the smaller change. **Also make `cmd/build` refuse a non-empty
+output DB outright** rather than appending into it, which is what
+produced the constraint error in the first place.
+
+**Acceptance:** a build that fails partway leaves no artifact that
+`engine.Open` will accept; a test that aborts a build mid-run and asserts
+the resulting file is rejected.
+
+---
+
+### T54 - browser history: the Back button, deep links, refresh  `NEXT`
+
+**Provenance: Justin, 2026-07-25.** "Back button - what do we need to do to
+make this work?"
+
+**Root cause: nothing in the web UI ever touches the URL.** `runSearch`
+fetches and renders without changing `location`, so the browser has no
+record that anything happened. Consequences, in order of how much they
+cost a reader:
+
+- Browser Back leaves the app entirely and lands on the landing page,
+  discarding the query.
+- Refresh resets to defaults.
+- A result cannot be bookmarked, shared or linked.
+- `historyStack` + the "‹ back" link is a **second history model competing
+  with the browser's** - it tracks only cross-link jumps, so the visible
+  affordance and the browser button disagree about what "back" means.
+
+The last one is the design problem; the rest follow from it.
+
+**Do:**
+
+1. Encode state in the query string - `/app/?mode=read&book=MAT&chapter=1
+   &verse=1&editions=KJV`. `gatherParams` already produces this; it just
+   goes nowhere.
+2. `pushState` per search; `replaceState` on the first render so the
+   initial load leaves no duplicate entry behind.
+3. `popstate` restores mode + fields and re-runs. Re-fetch rather than
+   caching rendered DOM: results are small, Back is infrequent, and
+   caching markup is a second source of truth.
+4. On load, apply URL params if present and run; otherwise keep the T49
+   defaults.
+5. **Retire `historyStack`.** Keep the "‹ back" affordance, but have it
+   call `history.back()`. One history model.
+
+**Decisions taken:**
+
+- **Query string, not hash.** `/app/` is served regardless of query, so no
+  server change, and the URLs are shareable. A hash would work and would
+  read as a workaround.
+- **Prev/next each push an entry** (Justin, 2026-07-25). Reading twenty
+  verses means twenty Back presses to leave, which is the trade for Back
+  undoing a Next - the behaviour a reader expects. `replaceState` for nav
+  steps was the alternative and was rejected.
+- **Back re-fetches**, so it draws rate-limit budget. Fine at 60/hr.
+
+**No SEO exposure:** `/app/` is already `Disallow`ed in robots.txt, so
+parameterized URLs create no crawlable space.
+
+**Watch:** deep links become a support surface. A shared URL with a bad
+reference currently surfaces only in the status line. A malformed deep
+link must land somewhere legible rather than looking broken.
+
+**Acceptance:** Back after a cross-link restores the prior results; a deep
+link loads its state on a cold page; refresh preserves the query; the
+visible back affordance and the browser button do the same thing; e2e
+coverage for the first two.
+
+---
+
+### T53 - gloss search ("search by meaning")  `V2`
+
+**Sequenced last deliberately (Justin, 2026-07-25).** Filed now so the
+reasoning is not re-derived later.
+
+**The request was "synonym search." Declined as asked.** A synonym list for
+Greek or Hebrew is an editorial judgment - someone decided those words are
+close enough. It would be the first row in the corpus with no source file
+behind it, breaking invariant #2 (every row carries `source_id`) and invariant
+#9 (no hand-curated content, nothing inferred by a model). It is also the exact
+boundary the engine exists to hold: the engine owns text, the reader owns
+meaning.
+
+**But "synonym" is three requests wearing one word, and two are derivable:**
+
+1. **"Other words that mean roughly this."** Search the English glosses already
+   loaded from the lexicon, return the lemmas. Mechanical, cited, no judgment.
+   Probably most of what was actually wanted. **This is the ticket.**
+2. **"Words from the same root."** Also mechanical, and half-specified already:
+   invariant #5 permits Hebrew matching by root, and Greek cognates cluster by
+   Strong's derivation. **Overlaps T46's cognate-search need** - T46 records
+   that rare-word search may not pay off without it. If both land, build it
+   once and share it.
+3. **"Semantically equivalent words."** This is Louw-Nida semantic domains,
+   which is the correct instrument and is copyrighted. Verdict:
+   `OUTSIDE THIS CORPUS`. Saying so is more useful to a scholar than a
+   homemade list.
+
+**Naming matters here.** Call it *gloss search* or *search by meaning* - it
+describes what the query does. Calling it "synonyms" would claim a semantic
+judgment the data does not make, which is the same overclaim as a confidence
+score computed from the wrong signal.
+
+**DECIDED 2026-07-25 (Justin): its own mode, not folded into Define.**
+
+Rationale: Define and gloss search ask opposite questions. Define takes an
+identifier you already have (`G3056`, or a lemma) and returns the entry - a
+known-item lookup with exactly one answer. Gloss search takes an English word
+you are guessing with and returns a *set* of candidate lemmas, which is a
+discovery query with a different result shape, a different failure mode
+(nothing matched vs. too many matched), and a different caveat attached to
+every response. Folding a one-to-many search into a one-to-one lookup mode
+would make the mode's own contract ambiguous, and the caveat - "this matched
+English glosses, not meaning" - would either apply to Define's results
+misleadingly or get dropped where it is most needed.
+
+Separate modes also keep the honest naming visible in the UI rather than buried
+in a result footnote.
+
+**Acceptance (when built):** its own pill; results are lemmas with the gloss
+that matched and its source edition; the response states that matching is on
+English glosses, not on meaning; no hand-authored word list anywhere in the
+build.
+
+---
+
 ## Dependency summary
 
 ```
@@ -2679,3 +3204,161 @@ on GCP, unblocked since T31 is done) is the only remaining unblocked ticket outs
 V2 - **T28** (desktop launcher) is now DONE too. All of Phase 3 (text/word import),
 T4b, T14, all of Phase 5 (T15-T19), T25, T20, T26, T27, T28, T31, T32, T33, T34,
 T35, and T36 are now DONE.
+
+**Phase 8 (user feedback, filed 2026-07-25).** All independent of each other
+except where noted; execute in number order.
+
+```
+T47 (concord sort order)  - BUG, do first, no deps
+T48 (collapse Attestation into Word mode)  - web UI only, no engine change
+T49 (form defaults)  - trivial, no deps
+T50 (prev/next)  -> needs per-chapter verse counts on /books; coordinate with T45 caching
+T51 (hover/click on words)  - pairs naturally with T48 (same Word mode surface)
+T52 ("why these editions" / ESV answer)  - docs only, decided
+T53 (gloss search)  - V2, last by decision; cognate half overlaps T46
+```
+
+T48 and T51 touch the same UI surface and are cheaper together than apart.
+T47 is the only correctness item in the phase.
+
+---
+
+## T56 - concordance query cost (v0.3.1)
+
+**Filed and built 2026-07-26.** Investigation started from "the Cloud Run
+container sits at ~200MB"; the memory reading turned out to be a symptom, and
+the cause was query cost.
+
+### What was actually wrong
+
+Nothing was holding data in memory. Measured on the cloud-configured engine
+(`WithMaxResults(DefaultPublicMaxResults)`), after hundreds of requests
+including the heaviest the public API allows: Go live heap 1.2MB, total
+`runtime.Sys` 23MB. SQLite's own page cache is capped at the 2MB default
+(`cache_size = -2000`, `mmap_size = 0`), both verified against the real DB.
+
+The reported ~200MB is kernel page cache of the baked-in DB file, which
+cgroup v2 (and therefore Cloud Run's memory metric) charges to the container.
+`data/orthotomeo.db` is 213,745,664 bytes = 203.8 MiB, which is the number.
+
+What filled it that fast: `words` (1,349,156 rows) had indexes only on
+`verse_id` and `dstrong`, so every lemma query was a full table scan. Query
+plans before the fix:
+
+```
+SELECT DISTINCT lemma FROM words WHERE source_id = ?  ->  SCAN words + USE TEMP B-TREE FOR DISTINCT
+SELECT COUNT(*)      FROM words w WHERE w.lemma = ?   ->  SCAN w
+```
+
+and `resolveLemmaVariants` (the first plan) ran four times per bounded
+request: `engine.checkResultLimit` -> `Count` -> `countMatches` +
+`countMatchesByBook`, then `concord.ConcordLemma` -> `countMatches` again +
+`wordsMatching`. Eight full scans of the largest table to answer one
+question. One `concord_lemma` request read **672.6MB off disk** against a
+213.7MB database - the whole file, three times over - in 1.81s.
+
+### Decisions
+
+**1. Add `idx_words_lemma ON words(source_id, lemma)`.** Column order is
+load-bearing and is argued in schema.sql: `source_id` first confines the walk
+to one corpus, `lemma` second makes the index covering for the DISTINCT, so
+the temp B-tree disappears. The covering property carries most of the win,
+because `matchClause`'s compound-lemma patterns include leading-wildcard
+LIKEs that no index can seek - those still scan, but scan a ~24MB index
+instead of a 213MB table. Cost: ~24MB of DB file.
+
+**2. `ANALYZE` at build time is part of the same decision, not a separate
+tuning pass.** This is the one that would have shipped a regression. The
+index alone made `ConcordPhrase` **10x worse**: with no statistics the
+planner over-trusts `idx_words_lemma`'s leading `source_id` column (only ~4
+distinct values, so it selects roughly a quarter of the corpus), and hijacks
+the per-verse lookup in `nextTokenInVerse` - which runs once per anchor.
+Measured 514MB/1.6s -> 5397MB/65s. Isolated to the single statement: 2.99MB
+per chain lookup without statistics, 0.01MB with. `store.Analyze`, called by
+`cmd/build` after every loader, inverts the choice back.
+
+Weight: **hard constraint**. Do not add this index to a build path that does
+not also analyze. Recorded in `store.Analyze`, in schema.sql next to the
+index, and enforced by `verify`.
+
+**3. Resolve lemma variants once per request** and pass the resolved set down
+to `countMatches`/`wordsMatching`/`nextTokenInVerse` instead of each
+re-deriving it. Worst case was `ConcordPhrase`, which resolved once per
+anchor per token: a two-token phrase with 2000 anchors did 2000 whole-corpus
+scans to answer one query. Pure motion, identical results.
+
+**4. `engine.checkResultLimit` uses the new `concord.CountTotal`,** not
+`Count`. It reads nothing but `Total`, and building the per-book map cost a
+second whole-corpus aggregation that was discarded.
+
+**Rejected: `(lemma, source_id)` column order** (with and without ANALYZE),
+which was measured as a hedge against the planner problem in decision 2. It
+is worse on every operation than `(source_id, lemma)` + ANALYZE - roughly
+15x worse on the lemma path - because it gives up the corpus-scoped seek.
+Fixing the statistics is the right fix; reordering the index to dodge a
+planner mistake would have been treating the symptom.
+
+### Measured result
+
+Cloud config, same queries. v0.3.1 column measured against the real rebuilt
+`data/orthotomeo.db` (240.7MB, built 2026-07-27), not a synthesized one.
+Reads are bytes off disk per request:
+
+| request | v0.3.0 | v0.3.1 | |
+|---|---|---|---|
+| `GetVerse` | 0.9MB / 21ms | 0.9MB / 23ms | unchanged |
+| `Parse` | 0.9MB / 24ms | 0.1MB / 22ms | unchanged |
+| `Count(logos)` | 336.3MB / 876ms | 9.7MB / 87ms | 35x |
+| `ConcordLemma(logos)` | 672.6MB / 1.81s | 14.5MB / 148ms | 46x, 12x faster |
+| refused `ConcordLemma(ho)` | 336.3MB / 1.06s | 4.8MB / 43ms | 70x |
+| `ConcordPhrase(eis aphesin)` | 513.7MB / 1.58s | 28.2MB / 333ms | 18x |
+
+A mixed 200-verse + 10-concordance run reads 156.7MB in total, where ten
+concordance requests alone would previously have read about 6.7GB. Because a
+request now touches ~15MB instead of ~670MB, the steady-state page cache is
+bounded by what is actually read rather than by the file size - which is what
+the Cloud Run metric was reflecting.
+
+Go-side memory is unchanged and was never the issue: live heap 0.5MB, total
+`runtime.Sys` 17.0MB after that run. The stdio MCP server peaks at 23.1MB
+serving `get_verse` and `count`.
+
+**Correctness confirmed against the same build:** `count` for λόγος in TAGNT
+returns the identical per-book tally v0.3.0 returned (total 332; ACT 65, JHN
+40, MAT 33, LUK 32, 1CO 17, REV 18, HEB 12 ...). Same answers, far less work
+to get them. The full suite passes, and `cmd/build --verify` reports OK
+including the new statistics check.
+
+### Tests
+
+- `concord/queryplan_internal_test.go` pins the plans that plan text CAN
+  verify: covering index used, no temp B-tree for the DISTINCT. Verified red
+  when the index is removed, and confirmed against the real analyzed corpus
+  rather than only against the fixture.
+- The fixture mirrors the real corpus's SELECTIVITY (about 19 words per
+  verse, about 59 occurrences per lemma), because those ratios are what the
+  planner compares. An earlier fixture had them inverted and produced a
+  confident, wrong answer.
+- **No plan-text assertion for the chain walk, deliberately.** EXPLAIN QUERY
+  PLAN prints the identical line for both the 0.01MB and the 2.99MB execution
+  of that statement, so a plan assertion there would fail against a correctly
+  built DB while still not measuring what differs. The mechanism (statistics
+  present) is asserted instead.
+- `verify.checkQueryStatistics` fails the build if `sqlite_stat1` is missing
+  or lacks entries for the words indexes, with a negative-case test. This
+  lives in `verify` rather than only in a unit test because a unit test can
+  only prove `store.Analyze` works when called, not that `cmd/build` called
+  it.
+
+### Follow-ups not taken
+
+- `by=surface` queries have the same pathology (no index on
+  `words(source_id, surface)`). Not measured this session; a separate ticket.
+- A build-time `lemma_variants` table would turn the remaining DISTINCT scan
+  into a seek and take a concordance request to near-zero reads. Deferred:
+  the current numbers do not justify a new table yet.
+- `GOMEMLIMIT=200MiB` in `deploy/cloud-run-deploy.sh` was set on the
+  reasoning that "SQLite's page cache is Go heap" under modernc. True in
+  principle, but `cache_size` caps it at 2MB and real heap demand is ~25MB,
+  so the setting is harmless but is not what keeps the container alive. Left
+  as-is; worth revisiting if `--memory` is ever retuned.

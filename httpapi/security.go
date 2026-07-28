@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jrainsberger/orthotomeo/sources"
 )
@@ -23,13 +24,28 @@ func shippableEditions(reg []sources.Source, requested []string) []string {
 	if len(requested) == 0 {
 		return requested
 	}
+	// Index by lower-cased code: edition codes resolve case-insensitively
+	// downstream, so a gate that is case-SENSITIVE would drop "kjv" as if it
+	// were a withheld source.
 	shippable := make(map[string]bool, len(reg))
+	known := make(map[string]bool, len(reg))
 	for _, src := range reg {
-		shippable[src.Code] = src.Shippable
+		key := strings.ToLower(src.Code)
+		known[key] = true
+		shippable[key] = src.Shippable
 	}
 	out := make([]string, 0, len(requested))
 	for _, e := range requested {
-		if shippable[e] {
+		key := strings.ToLower(e)
+		// An UNKNOWN code passes through, exactly as requireShippable
+		// already documents for itself: the engine's own validation gives
+		// the real error, naming the valid editions. Filtering it out here
+		// instead is what turned a typo into silence - "editions=kjv"
+		// returned HTTP 200 with no citations and nothing to say why, on an
+		// engine whose whole contract is complete-or-fail. Only a code that
+		// is known AND withheld from this build is dropped, which is the one
+		// thing this gate exists to do.
+		if !known[key] || shippable[key] {
 			out = append(out, e)
 		}
 	}

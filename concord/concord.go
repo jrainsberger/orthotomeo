@@ -97,6 +97,22 @@ var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 //     insensitive query for a word that's also a proper name spelled
 //     identically differing only by case. matchClause ORs a clause for
 //     each resolved value, so the result is their union.
+//
+// # On the returned string being interpolated into SQL
+//
+// Callers fmt.Sprintf this clause into a query, so it is worth stating
+// where the safety comes from rather than leaving a reviewer to trace it.
+//
+// Exactly one thing is concatenated: expr, the column identifier. It comes
+// only from columnExpr, a closed switch over three literals that returns an
+// error for anything else, and every caller checks that error. Identifiers
+// cannot be bound as parameters in SQL, so a whitelist is the correct
+// mechanism, not a workaround for one.
+//
+// Every caller-supplied VALUE is a bound ? argument returned in args and is
+// never concatenated - including the LIKE patterns, whose wildcards are
+// escaped by likeEscaper first so a query containing % or _ matches those
+// characters literally instead of widening the search.
 func matchClause(expr string, values []string) (string, []any) {
 	if expr != "w.lemma" {
 		return expr + " = ?", []any{values[0]}
@@ -123,11 +139,25 @@ func matchClause(expr string, values []string) (string, []any) {
 // compound-or-case shape), and unchanged when nothing case-insensitively
 // matches (preserving today's zero-result behavior for a genuinely absent
 // lemma, rather than inventing a match).
+// lemmaVariantsSQL is the exact statement resolveLemmaVariants runs. It is
+// a named constant rather than an inline literal so the query-plan
+// regression test (queryplan_internal_test.go) can assert against the real
+// string instead of a copy that could silently drift out of sync with it -
+// a copy that drifted would keep passing while the real query regressed,
+// which is the one failure mode that test exists to prevent.
+const lemmaVariantsSQL = `SELECT DISTINCT lemma FROM words WHERE source_id = ? AND lemma IS NOT NULL AND lemma != ''`
+
+// Callers resolve this ONCE per request and pass the result down to
+// countMatches/wordsMatching/nextTokenInVerse, rather than each of those
+// re-deriving it. The statement reads every lemma in the corpus, so its
+// cost is a property of the corpus, not of the query - which made it the
+// dominant cost of a concordance request back when four call sites each
+// ran it independently.
 func resolveLemmaVariants(db *sql.DB, col, query string, sourceID int64) ([]string, error) {
 	if col != "lemma" {
 		return []string{query}, nil
 	}
-	rows, err := db.Query(`SELECT DISTINCT lemma FROM words WHERE source_id = ? AND lemma IS NOT NULL AND lemma != ''`, sourceID)
+	rows, err := db.Query(lemmaVariantsSQL, sourceID)
 	if err != nil {
 		return nil, fmt.Errorf("resolveLemmaVariants: %w", err)
 	}
@@ -205,12 +235,16 @@ func ConcordLemma(db *sql.DB, query, corpus, by string) ([]retriever.Citation, e
 	}
 	query = lexnorm.NFC(query)
 	col := matchColumn(query, by)
-
-	want, err := countMatches(db, col, query, sourceID)
+	variants, err := resolveLemmaVariants(db, col, query, sourceID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := wordsMatching(db, col, query, sourceID)
+
+	want, err := countMatches(db, col, variants, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := wordsMatching(db, col, variants, sourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -247,16 +281,43 @@ func Count(db *sql.DB, query, corpus, by string) (Tally, error) {
 	}
 	query = lexnorm.NFC(query)
 	col := matchColumn(query, by)
-
-	total, err := countMatches(db, col, query, sourceID)
+	variants, err := resolveLemmaVariants(db, col, query, sourceID)
 	if err != nil {
 		return Tally{}, err
 	}
-	byBook, err := countMatchesByBook(db, col, query, sourceID)
+
+	total, err := countMatches(db, col, variants, sourceID)
+	if err != nil {
+		return Tally{}, err
+	}
+	byBook, err := countMatchesByBook(db, col, variants, sourceID)
 	if err != nil {
 		return Tally{}, err
 	}
 	return Tally{Total: total, ByBook: byBook}, nil
+}
+
+// CountTotal returns only the occurrence total for the same query
+// ConcordLemma would match, without the per-book breakdown Count also
+// computes. It exists for the one caller that needs the number and nothing
+// else - engine.checkResultLimit, which asks "is this result set too big to
+// materialize?" before every bounded concordance and then discards
+// everything but Total. Going through Count there paid for a second
+// whole-corpus aggregation (GROUP BY b.code, over a books/verses join) on
+// every request, to build a map that was thrown away - measurably half the
+// cost of the limit check. CountTotal(...) always equals Count(...).Total.
+func CountTotal(db *sql.DB, query, corpus, by string) (int, error) {
+	sourceID, err := validateCorpus(db, corpus)
+	if err != nil {
+		return 0, err
+	}
+	query = lexnorm.NFC(query)
+	col := matchColumn(query, by)
+	variants, err := resolveLemmaVariants(db, col, query, sourceID)
+	if err != nil {
+		return 0, err
+	}
+	return countMatches(db, col, variants, sourceID)
 }
 
 // ConcordPhrase finds every occurrence, within one verse, of tokens (lemma
@@ -291,11 +352,28 @@ func ConcordPhrase(db *sql.DB, tokens []string, corpus string, window int) ([]re
 	}
 	tokens = normTokens
 
-	anchorWant, err := countMatches(db, "lemma", tokens[0], sourceID)
+	// Resolve every token's stored-lemma variants ONCE, up front, rather
+	// than per anchor inside the chain walk. Each resolution is a scan of
+	// the corpus's whole lemma set (see resolveLemmaVariants), and the walk
+	// below runs once per anchor - so resolving inside it made the scan
+	// count anchors x tokens. A two-token phrase whose first token has 2000
+	// anchors did 2000 of these scans to answer one query; now it does two.
+	// The variants depend only on (token, sourceID), so hoisting them is
+	// pure motion - the resolved sets are identical either way.
+	tokenVariants := make([][]string, len(tokens))
+	for i, t := range tokens {
+		v, err := resolveLemmaVariants(db, "lemma", t, sourceID)
+		if err != nil {
+			return nil, err
+		}
+		tokenVariants[i] = v
+	}
+
+	anchorWant, err := countMatches(db, "lemma", tokenVariants[0], sourceID)
 	if err != nil {
 		return nil, err
 	}
-	anchors, err := wordsMatching(db, "lemma", tokens[0], sourceID)
+	anchors, err := wordsMatching(db, "lemma", tokenVariants[0], sourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -305,7 +383,7 @@ func ConcordPhrase(db *sql.DB, tokens []string, corpus string, window int) ([]re
 
 	var chains [][]wordRow
 	for _, anchor := range anchors {
-		chain, ok, err := extendChain(db, anchor, tokens[1:], sourceID, window)
+		chain, ok, err := extendChain(db, anchor, tokenVariants[1:], sourceID, window)
 		if err != nil {
 			return nil, err
 		}
@@ -341,11 +419,11 @@ func ConcordPhrase(db *sql.DB, tokens []string, corpus string, window int) ([]re
 // anchor's own verse. Returns ok=false if any token in the chain isn't
 // found - a broken chain, not a completeness failure (most anchors don't
 // start a real phrase match; that's expected, not an error).
-func extendChain(db *sql.DB, anchor wordRow, tokens []string, sourceID int64, window int) ([]wordRow, bool, error) {
+func extendChain(db *sql.DB, anchor wordRow, tokenVariants [][]string, sourceID int64, window int) ([]wordRow, bool, error) {
 	chain := []wordRow{anchor}
 	cur := anchor
-	for _, tok := range tokens {
-		next, found, err := nextTokenInVerse(db, cur, tok, sourceID, window)
+	for _, variants := range tokenVariants {
+		next, found, err := nextTokenInVerse(db, cur, variants, sourceID, window)
 		if err != nil {
 			return nil, false, err
 		}
@@ -358,12 +436,8 @@ func extendChain(db *sql.DB, anchor wordRow, tokens []string, sourceID int64, wi
 	return chain, true, nil
 }
 
-func nextTokenInVerse(db *sql.DB, after wordRow, lemma string, sourceID int64, window int) (wordRow, bool, error) {
+func nextTokenInVerse(db *sql.DB, after wordRow, variants []string, sourceID int64, window int) (wordRow, bool, error) {
 	maxWordNo := after.wordNo + 1 + window
-	variants, err := resolveLemmaVariants(db, "lemma", lemma, sourceID)
-	if err != nil {
-		return wordRow{}, false, err
-	}
 	clause, args := matchClause("w.lemma", variants)
 	query := fmt.Sprintf(`
 		SELECT w.id, w.verse_id, v.book_id, v.chapter, v.verse, w.word_no,
@@ -420,24 +494,30 @@ type wordRow struct {
 	translit               string
 }
 
-func wordsMatching(db *sql.DB, col, value string, sourceID int64) ([]wordRow, error) {
+func wordsMatching(db *sql.DB, col string, variants []string, sourceID int64) ([]wordRow, error) {
 	expr, err := columnExpr(col)
 	if err != nil {
 		return nil, err
 	}
-	variants, err := resolveLemmaVariants(db, col, value, sourceID)
-	if err != nil {
-		return nil, err
-	}
 	clause, args := matchClause(expr, variants)
+	// Sort is canonical book order, then chapter, verse, word number (T47).
+	// The books join is load-bearing: ordering by v.book_id instead would
+	// assume row-insertion order equals canonical order, which happens to
+	// hold today but is nowhere stated in the schema. books.sort_order is
+	// the column that actually means "canonical position", so use it.
+	// Before T47 the book term was missing entirely and a multi-book result
+	// collated every book's 1:1 together, then every book's 1:2 - no
+	// discernible order to a reader.
 	query := fmt.Sprintf(`
 		SELECT w.id, w.verse_id, v.book_id, v.chapter, v.verse, w.word_no,
 		       COALESCE(w.surface,''), COALESCE(w.lemma,''), COALESCE(w.dstrong,''),
 		       COALESCE(w.morph_code,''), w.attestation, w.editions, w.source_locator,
 		       COALESCE(w.translit,'')
-		FROM words w JOIN verses v ON v.id = w.verse_id
+		FROM words w
+		JOIN verses v ON v.id = w.verse_id
+		JOIN books b ON b.id = v.book_id
 		WHERE (%s) AND w.source_id = ?
-		ORDER BY v.chapter, v.verse, w.word_no`, clause)
+		ORDER BY b.sort_order, v.chapter, v.verse, w.word_no`, clause)
 	rows, err := db.Query(query, append(args, sourceID)...)
 	if err != nil {
 		return nil, fmt.Errorf("wordsMatching: %w", err)
@@ -455,12 +535,8 @@ func wordsMatching(db *sql.DB, col, value string, sourceID int64) ([]wordRow, er
 	return out, rows.Err()
 }
 
-func countMatches(db *sql.DB, col, value string, sourceID int64) (int, error) {
+func countMatches(db *sql.DB, col string, variants []string, sourceID int64) (int, error) {
 	expr, err := columnExpr(col)
-	if err != nil {
-		return 0, err
-	}
-	variants, err := resolveLemmaVariants(db, col, value, sourceID)
 	if err != nil {
 		return 0, err
 	}
@@ -473,12 +549,8 @@ func countMatches(db *sql.DB, col, value string, sourceID int64) (int, error) {
 	return n, nil
 }
 
-func countMatchesByBook(db *sql.DB, col, value string, sourceID int64) (map[string]int, error) {
+func countMatchesByBook(db *sql.DB, col string, variants []string, sourceID int64) (map[string]int, error) {
 	expr, err := columnExpr(col)
-	if err != nil {
-		return nil, err
-	}
-	variants, err := resolveLemmaVariants(db, col, value, sourceID)
 	if err != nil {
 		return nil, err
 	}

@@ -125,6 +125,44 @@ func TestBuildPreservesCaveatAndOrder(t *testing.T) {
 	}
 }
 
+// TestBuildCarriesAttestationThrough is the T48 guard. The web UI's Word
+// mode reads a verse from /interlinear and renders the attestation code as
+// a badge on each word; if Build silently dropped these two fields the
+// badge would vanish for every word at once and look like unanimous
+// attestation rather than missing data - a false negative on exactly the
+// divergence the badge exists to surface.
+func TestBuildCarriesAttestationThrough(t *testing.T) {
+	db := setup(t)
+	cs := []retriever.Citation{
+		{
+			Ref: retriever.Ref{Book: "MAT", Chapter: 26, Verse: 28}, Edition: "TAGNT",
+			Text: "ἄφεσιν", DStrong: "G0859",
+			Attestation: "NKO", Manuscripts: "NA28+NA27+Tyn+SBL+WH+Treg+TR+Byz",
+		},
+		// A word with no attestation data must stay empty rather than
+		// inheriting the previous row's - omitempty means absent, and
+		// absent must mean absent.
+		{Ref: retriever.Ref{Book: "MAT", Chapter: 1, Verse: 1}, Edition: "TAGNT", Text: "Βίβλος"},
+	}
+	words, err := interlinear.Build(db, cs)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	if len(words) != 2 {
+		t.Fatalf("words = %d, want 2", len(words))
+	}
+	if words[0].Attestation != "NKO" {
+		t.Errorf("attestation = %q, want %q carried through from the Citation", words[0].Attestation, "NKO")
+	}
+	if words[0].Manuscripts != "NA28+NA27+Tyn+SBL+WH+Treg+TR+Byz" {
+		t.Errorf("manuscripts = %q, want it carried through", words[0].Manuscripts)
+	}
+	if words[1].Attestation != "" || words[1].Manuscripts != "" {
+		t.Errorf("word with no attestation got attestation=%q manuscripts=%q, want both empty",
+			words[1].Attestation, words[1].Manuscripts)
+	}
+}
+
 func TestRenderEmptySlice(t *testing.T) {
 	if got := interlinear.Render(nil); got != "" {
 		t.Errorf("Render(nil) = %q, want empty string", got)
